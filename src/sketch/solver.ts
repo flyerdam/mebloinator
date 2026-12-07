@@ -25,7 +25,19 @@ export interface DragTarget {
 
 const DEG = Math.PI / 180;
 
-function toPrimitive(s: Sketch, c: Constraint): SketchPrimitive | null {
+function toPrimitives(s: Sketch, c: Constraint): SketchPrimitive[] {
+  if (c.kind === "collinear") {
+    // Same infinite line: parallel, and one end of l2 lies on l1.
+    return [
+      { id: c.id, type: "parallel", l1_id: c.l1, l2_id: c.l2 },
+      { id: `${c.id}#on`, type: "point_on_line_pl", p_id: s.lines[c.l2].p1, l_id: c.l1 },
+    ];
+  }
+  const prim = toPrimitive(s, c);
+  return prim ? [prim] : [];
+}
+
+function toPrimitive(s: Sketch, c: Exclude<Constraint, { kind: "collinear" }>): SketchPrimitive | null {
   const id = c.id;
   switch (c.kind) {
     case "horizontal":
@@ -80,10 +92,7 @@ export class SketchSolver {
     const prims: SketchPrimitive[] = [];
     for (const p of Object.values(s.points)) prims.push({ id: p.id, type: "point", x: p.x, y: p.y, fixed: false });
     for (const l of Object.values(s.lines)) prims.push({ id: l.id, type: "line", p1_id: l.p1, p2_id: l.p2 });
-    for (const c of Object.values(s.constraints)) {
-      const prim = toPrimitive(s, c);
-      if (prim) prims.push(prim);
-    }
+    for (const c of Object.values(s.constraints)) prims.push(...toPrimitives(s, c));
     this.w.clear_data();
     this.w.push_primitives_and_params([...prims, ...extra]);
   }
@@ -104,8 +113,9 @@ export class SketchSolver {
     ]);
     this.load(s, extra);
     const status = this.w.solve(Algorithm.DogLeg);
-    const conflicting = this.w.get_gcs_conflicting_constraints();
-    const redundant = this.w.get_gcs_redundant_constraints();
+    const base = (ids: string[]) => [...new Set(ids.map((id) => id.split("#")[0]))];
+    const conflicting = base(this.w.get_gcs_conflicting_constraints());
+    const redundant = base(this.w.get_gcs_redundant_constraints());
     const solved = status === SolveStatus.Success || status === SolveStatus.Converged;
     const ok = solved && conflicting.length === 0 && redundant.length === 0;
     let points: SolveResult["points"] = {};

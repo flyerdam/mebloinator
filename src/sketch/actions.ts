@@ -6,9 +6,11 @@ export interface Selection {
   points: Id[];
   lines: Id[];
   constraints: Id[];
+  openings: Id[];
+  cabinets: Id[];
 }
 
-export const EMPTY_SELECTION: Selection = { points: [], lines: [], constraints: [] };
+export const EMPTY_SELECTION: Selection = { points: [], lines: [], constraints: [], openings: [], cabinets: [] };
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type ConstraintSpec = DistributiveOmit<Constraint, "id">;
@@ -26,6 +28,12 @@ export interface ConstraintTool {
 }
 
 const count = (sel: Selection) => ({ p: sel.points.length, l: sel.lines.length });
+
+/** Constraints a tool would add for this selection; tools work on points and lines only. */
+export function toolSpecs(tool: ConstraintTool, s: Sketch, sel: Selection): ConstraintSpec[] | null {
+  if (sel.openings.length) return null;
+  return tool.build(s, sel);
+}
 
 function withMeasured(s: Sketch, spec: ConstraintSpec): ConstraintSpec {
   if (!("value" in spec)) return spec;
@@ -89,6 +97,17 @@ export const CONSTRAINT_TOOLS: ConstraintTool[] = [
       const { p, l } = count(sel);
       if (l < 2 || p > 0) return null;
       return sel.lines.slice(1).map((l2) => ({ kind: "equal", l1: sel.lines[0], l2 }));
+    },
+  },
+  {
+    key: "collinear",
+    label: "Współliniowe",
+    shortcut: "K",
+    hint: "Zaznacz 2 ściany: będą leżeć na jednej prostej (np. wyrównanie lica ścianki z inną ścianą)",
+    build: (_s, sel) => {
+      const { p, l } = count(sel);
+      if (l < 2 || p > 0) return null;
+      return sel.lines.slice(1).map((l2) => ({ kind: "collinear", l1: sel.lines[0], l2 }));
     },
   },
   {
@@ -194,6 +213,7 @@ export const CONSTRAINT_LABELS: Record<Constraint["kind"], string> = {
   parallel: "Równoległe",
   perpendicular: "Prostopadłe",
   equal: "Równe długości",
+  collinear: "Współliniowe",
   pointOnLine: "Punkt na prostej",
   midpoint: "Środek odcinka",
   symmetric: "Symetria",

@@ -49,6 +49,7 @@ const BADGE: Partial<Record<Constraint["kind"], string>> = {
   parallel: "∥",
   perpendicular: "⊥",
   equal: "=",
+  collinear: "⋯",
   pointOnLine: "⊙",
   midpoint: "½",
   symmetric: "⇋",
@@ -75,7 +76,17 @@ export function outsideOffset(a: Vec, b: Vec, centre: Vec, px = 32): number {
 /** How far each wall reaches across its line (offsets along the left normal of p1→p2, mm). */
 export type WallExtents = Map<Id, { lo: number; hi: number }>;
 
-export function layoutOverlay(s: Sketch, view: View, walls: WallExtents = new Map()): Overlay {
+export interface OverlayOptions {
+  walls?: WallExtents;
+  /** Simple mode shows only dimensions, no constraint badges. */
+  simple?: boolean;
+  /** Dimensions that belong to doors/windows: constraint id → wall line id. */
+  openingDims?: Map<Id, Id>;
+}
+
+export function layoutOverlay(s: Sketch, view: View, opts: OverlayOptions = {}): Overlay {
+  const walls = opts.walls ?? new Map();
+  const openingDims = opts.openingDims ?? new Map<Id, Id>();
   const labels: Label[] = [];
   const strokes: Stroke[] = [];
   const S = (p: Vec) => toScreen(view, p);
@@ -93,6 +104,7 @@ export function layoutOverlay(s: Sketch, view: View, walls: WallExtents = new Ma
   const nextNo = (kind: string) => (pairNo[kind] = (pairNo[kind] ?? 0) + 1);
 
   for (const c of Object.values(s.constraints)) {
+    if (opts.simple && (!isDimensional(c) || c.kind === "coordX" || c.kind === "coordY")) continue;
     switch (c.kind) {
       case "horizontal":
       case "vertical":
@@ -100,7 +112,8 @@ export function layoutOverlay(s: Sketch, view: View, walls: WallExtents = new Ma
         break;
       case "parallel":
       case "perpendicular":
-      case "equal": {
+      case "equal":
+      case "collinear": {
         const text = `${BADGE[c.kind]}${nextNo(c.kind)}`;
         pushTo(lineBadges, c.l1, c, text);
         pushTo(lineBadges, c.l2, c, text);
@@ -143,6 +156,19 @@ export function layoutOverlay(s: Sketch, view: View, walls: WallExtents = new Ma
           // Clear the wall body so the dimension does not sit on top of it.
           const ex = walls.get(c.line);
           if (ex) off += off > 0 ? Math.max(0, ex.hi) * view.zoom : Math.min(0, ex.lo) * view.zoom;
+        }
+        const wallOfOpening = c.kind === "distance" ? openingDims.get(c.id) : undefined;
+        if (c.offset === undefined && wallOfOpening) {
+          // Door/window dimensions: just off the wall face, on the side with less wall body
+          // (the room side of an outer wall). Measured along the wall line, so reuse its normal.
+          const ex = walls.get(wallOfOpening) ?? { lo: 0, hi: 0 };
+          const line = s.lines[wallOfOpening];
+          const lp1 = s.points[line.p1];
+          const lp2 = s.points[line.p2];
+          const sameDir = (pb.x - pa.x) * (lp2.x - lp1.x) + (pb.y - pa.y) * (lp2.y - lp1.y) >= 0;
+          const towardsLeft = Math.abs(ex.hi) < Math.abs(ex.lo); // less body on the left side
+          const mag = 22 + (towardsLeft ? Math.max(0, ex.hi) : Math.max(0, -ex.lo)) * view.zoom;
+          off = (towardsLeft === sameDir ? 1 : -1) * mag;
         }
         const a2 = { x: a.x + n.x * off, y: a.y + n.y * off };
         const b2 = { x: b.x + n.x * off, y: b.y + n.y * off };
