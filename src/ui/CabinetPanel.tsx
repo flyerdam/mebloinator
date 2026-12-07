@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   applianceFaces,
   CABINET_TEMPLATES,
   FREEZER_LABELS,
   HOB_LABELS,
   HOB_WIDTHS,
+  HOOD_LABELS,
+  DISHWASHER,
+  hasDishwasher,
   isAppliance,
+  slatPositions,
   SINK_DEFAULT_WIDTH,
   SINK_LABELS,
   KIND_LABELS,
@@ -23,13 +27,14 @@ import {
   type FreezerLayout,
   type FrontSection,
   type HobType,
+  type HoodStyle,
   type KitchenSettings,
   type SectionType,
   type SinkType,
 } from "../model/cabinets";
 import { lineLength } from "../sketch/geometry";
 import { useEditor } from "../sketch/store";
-import { APPLIANCE_FINISHES, SINK_FINISHES, CUSTOM_COLOR_SLOTS, materialDef, SLOT_CHOICES, SLOT_LABELS, type MaterialSlot } from "../model/materials";
+import { APPLIANCE_FINISHES, SLAT_FINISHES, SINK_FINISHES, CUSTOM_COLOR_SLOTS, materialDef, SLOT_CHOICES, SLOT_LABELS, type MaterialSlot } from "../model/materials";
 import { MaterialPicker } from "./MaterialPicker";
 import { NumberField } from "./NumberField";
 
@@ -37,21 +42,61 @@ const GROUPS: { group: CabinetTemplate["group"]; label: string }[] = [
   { group: "Dolne", label: "Szafki dolne" },
   { group: "Górne", label: "Szafki górne" },
   { group: "Słupki", label: "Słupki" },
-  { group: "AGD", label: "AGD wolnostojące" },
+  { group: "AGD", label: "AGD i okapy" },
+  { group: "Lamele", label: "Ścianki z lamel" },
 ];
+
+const COLLAPSED_KEY = "mebloinator.libraryCollapsed";
+
+/** Which library groups are folded, remembered between visits. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
+    } catch {
+      // best effort
+    }
+  }, [collapsed]);
+  const toggle = (g: string) => setCollapsed((c) => (c.includes(g) ? c.filter((x) => x !== g) : [...c, g]));
+  return { collapsed, toggle, setCollapsed };
+}
 
 /** The "Meble" tab: every piece of furniture, pick one and click on the plan. */
 export function FurnitureLibrary() {
   const placing = useEditor((s) => s.placing);
   const tool = useEditor((s) => s.tool);
   const kitchen = useEditor((s) => s.furniture.kitchen);
+  const { collapsed, toggle, setCollapsed } = useCollapsed();
+  const allClosed = GROUPS.every((g) => collapsed.includes(g.group));
   return (
     <div className="library">
-      {GROUPS.map((g) => (
-        <section key={g.group}>
-          <h4>{g.label}</h4>
+      <div className="library-tools">
+        <button className="link" onClick={() => setCollapsed(allClosed ? [] : GROUPS.map((g) => g.group))}>
+          {allClosed ? "Rozwiń wszystkie" : "Zwiń wszystkie"}
+        </button>
+      </div>
+      {GROUPS.map((g) => {
+        const items = CABINET_TEMPLATES.filter((t) => t.group === g.group);
+        const open = !collapsed.includes(g.group);
+        const holdsActive = tool === "cabinet" && items.some((t) => t.id === placing?.id);
+        return (
+        <section key={g.group} className={open ? "open" : "closed"}>
+          <button className={`group-head ${holdsActive ? "holds-active" : ""}`} aria-expanded={open} onClick={() => toggle(g.group)}>
+            <span className="chev">{open ? "▾" : "▸"}</span>
+            {g.label}
+            <span className="count">{items.length}</span>
+          </button>
+          {open && (
           <div className="library-grid">
-            {CABINET_TEMPLATES.filter((t) => t.group === g.group).map((t) => {
+            {items.map((t) => {
               const proto = { ...t.make(kitchen), id: t.id, place: { x: 0, y: 0, angle: 0 } } as Cabinet;
               const active = placing?.id === t.id && tool === "cabinet";
               return (
@@ -61,20 +106,22 @@ export function FurnitureLibrary() {
                   title={`${t.name} – kliknij, potem kliknij na rzucie przy ścianie (Shift: wstawiaj kolejne)`}
                   onClick={() => (active ? useEditor.getState().setTool("select") : useEditor.getState().startPlacing(t))}
                 >
-                  <FrontPreview cab={proto} k={kitchen} height={g.group === "Słupki" || t.id.startsWith("a-fridge") ? 86 : 62} compact />
+                  <FrontPreview cab={proto} k={kitchen} height={g.group === "Słupki" || g.group === "Lamele" || t.id.startsWith("a-fridge") || (t.id.startsWith("a-hood") && t.id !== "a-hood-slim") ? 86 : 62} compact />
                   <span>{t.name}</span>
                   <em>{Math.round(proto.width / 10)} cm</em>
                 </button>
               );
             })}
           </div>
+          )}
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
-const FRONT_FILL: Record<SectionType, string> = { door: "#f8fafc", drawer: "#f8fafc", flap: "#f8fafc", open: "none", oven: "#1f2937" };
+const FRONT_FILL: Record<SectionType, string> = { door: "#f8fafc", drawer: "#f8fafc", flap: "#f8fafc", open: "none", oven: "#1f2937", dishwasher: "#f8fafc" };
 
 /** Front elevation of a cabinet: carcass, plinth, worktop, fronts with opening marks and handles. */
 export function FrontPreview({
@@ -92,6 +139,8 @@ export function FrontPreview({
   selected?: number;
   onSection?: (i: number) => void;
 }) {
+  if (cab.kind === "hood") return <HoodElevation cab={cab} height={height} />;
+  if (cab.kind === "slats") return <SlatsElevation cab={cab} height={height} />;
   if (isAppliance(cab)) return <ApplianceElevation cab={cab} height={height} compact={compact} />;
   const { z0, h } = carcass(cab, k);
   const zTop = cabinetTop(cab, k);
@@ -193,6 +242,51 @@ export function FrontPreview({
   );
 }
 
+/** Front view of a hood: canopy and chimney. */
+function HoodElevation({ cab, height }: { cab: Cabinet; height: number }) {
+  const pad = 4;
+  const style = cab.appliance?.hood ?? "chimney";
+  const H = style === "slim" ? Math.min(cab.height, 180) : cab.height;
+  const scale = Math.min((height - 2 * pad) / H, 70 / cab.width);
+  const width = cab.width * scale + 2 * pad;
+  const finish = materialDef(cab.appliance?.finish ?? "steel").base;
+  const y0 = height - pad;
+  const canopy = (style === "slim" ? H : 80) * scale;
+  const cw = Math.min(300, cab.width * 0.45) * scale;
+  return (
+    <svg width={width} height={height} className="front-preview">
+      {style !== "slim" && <rect x={pad + (cab.width * scale - cw) / 2} y={pad + (height - 2 * pad - H * scale)} width={cw} height={H * scale - canopy} fill={finish} stroke="#475569" strokeWidth={0.8} />}
+      <rect x={pad} y={y0 - canopy} width={cab.width * scale} height={canopy} fill={finish} stroke="#475569" strokeWidth={0.8} />
+      <line x1={pad + cab.width * scale * 0.4} x2={pad + cab.width * scale * 0.6} y1={y0 - canopy / 2} y2={y0 - canopy / 2} stroke="#1f2937" strokeWidth={1.2} />
+    </svg>
+  );
+}
+
+/** Front view of a slat screen. */
+function SlatsElevation({ cab, height }: { cab: Cabinet; height: number }) {
+  const pad = 4;
+  const scale = Math.min((height - 2 * pad) / cab.height, 90 / cab.width);
+  const width = cab.width * scale + 2 * pad;
+  const h = cab.height * scale;
+  const y = height - pad - h;
+  const sl = cab.slats;
+  const fill = materialDef(sl?.finish ?? "oak").base;
+  return (
+    <svg width={width} height={height} className="front-preview">
+      {sl?.backing && <rect x={pad} y={y} width={cab.width * scale} height={h} fill={materialDef(sl.backing).base} />}
+      {slatPositions(cab).map((x, i) => (
+        <rect key={i} x={pad + x * scale} y={y} width={Math.max(0.8, Math.min(sl?.width ?? 40, cab.width) * scale)} height={h} fill={fill} stroke="#78350f" strokeWidth={0.2} />
+      ))}
+      {sl?.rails && (
+        <>
+          <rect x={pad} y={y} width={cab.width * scale} height={Math.max(1.2, 40 * scale)} fill={fill} />
+          <rect x={pad} y={y + h - Math.max(1.2, 40 * scale)} width={cab.width * scale} height={Math.max(1.2, 40 * scale)} fill={fill} />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /** Front view of a fridge or cooker. */
 function ApplianceElevation({ cab, height, compact }: { cab: Cabinet; height: number; compact: boolean }) {
   const pad = compact ? 3 : 8;
@@ -251,7 +345,7 @@ export function CabinetProperties({ id }: { id: string }) {
   const [sel, setSel] = useState<number | undefined>(undefined);
   const st = useEditor.getState();
   if (!cab) return null;
-  if (isAppliance(cab)) return <ApplianceProperties cab={cab} />;
+  if (isAppliance(cab) || cab.kind === "slats") return <ApplianceProperties cab={cab} />;
   const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(id, mutate);
   const { h } = carcass(cab, k);
   const heights = sectionHeights(cab.sections, h);
@@ -466,6 +560,21 @@ export function CabinetProperties({ id }: { id: string }) {
         </p>
       ))}
 
+      {hasDishwasher(cab) && (
+        <>
+          <p className="muted small">
+            Zmywarka do zabudowy: szerokość 45 cm (urządzenie 448 mm) lub 60 cm (598 mm), wnęka {DISHWASHER.minHeight}–{DISHWASHER.maxHeight} mm pod blatem, głębokość min.{" "}
+            {DISHWASHER.minDepth} mm. Front w dekorze frontów kuchni.
+          </p>
+          <div className="segmented wide">
+            {DISHWASHER.widths.map((w) => (
+              <button key={w} className={Math.abs(cab.width - w) <= 2 ? "active" : ""} onClick={() => update((c) => void ((c.width = w), (c.name = `Zmywarka ${w / 10}`)))}>
+                {w / 10} cm
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <MaterialPicker
         label="Front tej szafki"
         choices={SLOT_CHOICES.front}
@@ -539,7 +648,7 @@ function SectionRow({
   onRemove: () => void;
   onMove: (dir: 1 | -1) => void;
 }) {
-  const types: SectionType[] = corner ? ["door", "open"] : kind === "wall" ? ["door", "flap", "drawer", "open"] : ["door", "drawer", "open", "oven", "flap"];
+  const types: SectionType[] = corner ? ["door", "open"] : kind === "wall" ? ["door", "flap", "drawer", "open"] : kind === "base" ? ["door", "drawer", "open", "oven", "flap", "dishwasher"] : ["door", "drawer", "open", "oven", "flap"];
   const auto = s.height === undefined;
   return (
     <div className={`section-row ${selected ? "sel" : ""}`} onPointerDown={onSelect}>
@@ -552,6 +661,7 @@ function SectionRow({
             if (type === "door") Object.assign(next, { doors: 1, hinge: "left", shelves: 1 });
             if (type === "open" || type === "flap") next.shelves = s.shelves ?? (type === "open" ? 1 : 0);
             if (type === "oven") next.height = 595;
+            if (type === "dishwasher") delete next.height;
             onChange(next);
           }}
         >
@@ -614,10 +724,12 @@ function SectionRow({
   );
 }
 
-/** Fridge or cooker: size, layout, finish. */
+/** Fridge, cooker, hood or slat screen: size, layout, finish. */
 function ApplianceProperties({ cab }: { cab: Cabinet }) {
   const st = useEditor.getState();
   const sketch = useEditor((s) => s.sketch);
+  const roomHeight = useEditor((s) => s.settings.height);
+  const k = useEditor((s) => s.furniture.kitchen);
   const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(cab.id, mutate);
   const a = cab.appliance ?? { finish: "steel" };
   const setA = (patch: Partial<NonNullable<Cabinet["appliance"]>>) => update((c) => void (c.appliance = { ...(c.appliance ?? { finish: "steel" }), ...patch }));
@@ -626,19 +738,54 @@ function ApplianceProperties({ cab }: { cab: Cabinet }) {
   return (
     <div className="props cabinet-props">
       <h4>
-        {KIND_LABELS[cab.kind]} <span className="muted">· wolnostojąca</span>
+        {KIND_LABELS[cab.kind]} <span className="muted">· {cab.kind === "hood" ? "nad płytą" : cab.kind === "slats" ? "mebel" : "wolnostojąca"}</span>
       </h4>
       <label className="field name-field">
         <span>Nazwa</span>
         <input defaultValue={cab.name} key={cab.name} onBlur={(e) => e.target.value !== cab.name && update((c) => void (c.name = e.target.value || KIND_LABELS[c.kind]))} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
       </label>
       <div className="front-box">
-        <FrontPreview cab={cab} k={useEditor.getState().furniture.kitchen} height={cab.kind === "fridge" ? 220 : 150} />
+        <FrontPreview cab={cab} k={k} height={cab.kind === "fridge" || cab.kind === "slats" || cab.kind === "hood" ? 200 : 150} />
       </div>
-      <NumberField label="Szerokość" unit="mm" value={cab.width} min={300} onCommit={(v) => update((c) => void (c.width = v))} />
-      <NumberField label="Głębokość" unit="mm" value={cab.depth} min={300} onCommit={(v) => update((c) => void (c.depth = v))} />
-      <NumberField label="Wysokość" unit="mm" value={cab.height} min={400} onCommit={(v) => update((c) => void (c.height = v))} />
-      {cab.kind === "fridge" ? (
+      <NumberField label="Szerokość" unit="mm" value={cab.width} min={cab.kind === "slats" ? 20 : 300} onCommit={(v) => update((c) => void (c.width = v))} />
+      <NumberField label={cab.kind === "slats" ? "Głębokość lameli" : "Głębokość"} unit="mm" value={cab.depth} min={cab.kind === "slats" ? 5 : 150} onCommit={(v) => update((c) => void (c.depth = v))} />
+      <NumberField label={cab.kind === "hood" && a.hood !== "slim" ? "Wysokość z kominem" : "Wysokość"} unit="mm" value={cab.height} min={cab.kind === "hood" ? 60 : 100} onCommit={(v) => update((c) => void (c.height = v))} />
+      {cab.kind === "slats" ? (
+        <SlatsFields cab={cab} update={update} roomHeight={roomHeight} />
+      ) : cab.kind === "hood" ? (
+        <>
+          <div className="field-label">Rodzaj</div>
+          <div className="segmented wide">
+            {(Object.keys(HOOD_LABELS) as HoodStyle[]).map((h) => (
+              <button
+                key={h}
+                className={(a.hood ?? "chimney") === h ? "active" : ""}
+                onClick={() =>
+                  update((c) => {
+                    c.appliance = { ...(c.appliance ?? { finish: "steel" }), hood: h };
+                    if (h === "slim") Object.assign(c, { depth: 300, height: 180 });
+                    else {
+                      if (h === "island") c.depth = 600;
+                      else if (c.depth < 400) c.depth = 500;
+                      c.height = Math.max(300, roomHeight - c.elevation);
+                    }
+                  })
+                }
+              >
+                {HOOD_LABELS[h]}
+              </button>
+            ))}
+          </div>
+          <NumberField label="Dół okapu od podłogi" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />
+          <div className="button-row">
+            <button onClick={() => update((c) => void (c.elevation = k.worktopHeight + 650))}>65 cm nad blatem</button>
+            {a.hood !== "slim" && <button onClick={() => update((c) => void (c.height = Math.max(200, roomHeight - c.elevation)))}>Komin do sufitu</button>}
+          </div>
+          <p className="muted small">
+            Producenci zalecają zwykle 65–75 cm nad płytą gazową i 50–65 cm nad indukcją. Okap powinien być co najmniej tak szeroki jak płyta.
+          </p>
+        </>
+      ) : cab.kind === "fridge" ? (
         <>
           <div className="field-label">Układ</div>
           <div className="segmented wide wrap">
@@ -678,7 +825,7 @@ function ApplianceProperties({ cab }: { cab: Cabinet }) {
           </div>
         </>
       )}
-      <MaterialPicker label="Wykończenie" choices={APPLIANCE_FINISHES} value={a.finish} onChange={(id) => id && setA({ finish: id })} custom />
+      {cab.kind !== "slats" && <MaterialPicker label="Wykończenie" choices={APPLIANCE_FINISHES} value={a.finish} onChange={(id) => id && setA({ finish: id })} custom />}
       {issues.map((t) => (
         <p key={t} className="error-text">
           {t}
@@ -703,6 +850,35 @@ function ApplianceProperties({ cab }: { cab: Cabinet }) {
         <button onClick={() => st.deleteSelection()}>Usuń (Del)</button>
       </div>
     </div>
+  );
+}
+
+/** Slat screen settings: slat size, spacing, rails, backing and decor. */
+function SlatsFields({ cab, update, roomHeight }: { cab: Cabinet; update: (m: (c: Cabinet) => void) => void; roomHeight: number }) {
+  const sl = cab.slats ?? { width: 40, gap: 30, finish: "oak" };
+  const set = (patch: Partial<NonNullable<Cabinet["slats"]>>) => update((c) => void (c.slats = { ...(c.slats ?? { width: 40, gap: 30, finish: "oak" }), ...patch }));
+  const count = slatPositions(cab).length;
+  return (
+    <>
+      <NumberField label="Szerokość lameli" unit="mm" value={sl.width} min={5} onCommit={(v) => set({ width: v })} />
+      <NumberField label="Odstęp" unit="mm" value={sl.gap} min={0} onCommit={(v) => set({ gap: v })} />
+      <NumberField label="Od podłogi" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />
+      <p className="muted small">
+        {count} {count === 1 ? "lamela" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "lamele" : "lamel"}; odstęp wyrównuje się tak, żeby
+        ścianka kończyła się lamelą z obu stron.
+      </p>
+      <div className="button-row">
+        <button onClick={() => update((c) => void (c.height = roomHeight - c.elevation))}>Do sufitu ({roomHeight} mm)</button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={!!sl.rails} onChange={(e) => set({ rails: e.target.checked })} /> Listwy u góry i u dołu
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={!!sl.backing} onChange={(e) => set({ backing: e.target.checked ? "black-matt" : undefined })} /> Płyta z tyłu (panel ścienny)
+      </label>
+      <MaterialPicker label="Lamele" choices={SLAT_FINISHES} value={sl.finish} onChange={(id) => id && set({ finish: id })} custom />
+      {sl.backing && <MaterialPicker label="Płyta z tyłu" choices={["black-matt", "graphite", "white-matt", "light-grey", "oak"]} value={sl.backing} onChange={(id) => id && set({ backing: id })} custom />}
+    </>
   );
 }
 

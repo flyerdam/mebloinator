@@ -10,6 +10,7 @@ import {
   hobPlacement,
   isAppliance,
   isCorner,
+  slatPositions,
   roundRect,
   sinkLayout,
   sinkPlacement,
@@ -148,7 +149,7 @@ export function SketchCanvas() {
 
   const room = useRoomGeometry();
   const cabinets = useMemo(() => {
-    const order = { base: 0, cooker: 0, tall: 1, fridge: 1, wall: 2 };
+    const order = { slats: 0, base: 0, cooker: 0, tall: 1, fridge: 1, wall: 2, hood: 2 };
     return Object.values(furniture.cabinets).sort((a, b) => order[a.kind] - order[b.kind]);
   }, [furniture]);
   const poses = useMemo(() => new Map(cabinets.map((c) => [c.id, cabinetPose(c, sketch, room)])), [cabinets, sketch, room]);
@@ -1068,8 +1069,18 @@ function CabinetPlan({ c, pose, k, view, selected, hovered }: { c: Cabinet; pose
   const body = footprint(c, pose);
   const outer = c.kind === "base" && c.worktop ? footprint(c, pose, ft + k.worktopOverhang) : footprint(c, pose, ft);
   const appliance = isAppliance(c);
-  const stroke = selected ? "#d97706" : hovered ? "#b45309" : c.kind === "wall" ? "#64748b" : appliance ? "#475569" : "#7c6a55";
-  const fill = appliance
+  // Things hanging above the worktop are drawn dashed.
+  const high = c.kind === "wall" || c.kind === "hood";
+  const stroke = selected ? "#d97706" : hovered ? "#b45309" : high ? "#64748b" : appliance ? "#475569" : "#7c6a55";
+  const fill = c.kind === "slats"
+    ? selected
+      ? "rgba(253,230,138,0.35)"
+      : "transparent"
+    : c.kind === "hood"
+      ? selected
+        ? "rgba(253,230,138,0.45)"
+        : "rgba(203,213,225,0.35)"
+      : appliance
     ? selected
       ? "#fde68a"
       : "#e5e7eb"
@@ -1092,11 +1103,33 @@ function CabinetPlan({ c, pose, k, view, selected, hovered }: { c: Cabinet; pose
   const sinkLay = sink && sinkLayout(sink);
   const local = (p: Vec) => S(toPlan(pose, p.x, p.y));
   const localPath = (poly: Vec[]) => poly.map((p, i) => `${i ? "L" : "M"}${local(p).x},${local(p).y}`).join("") + "Z";
-  const label = appliance ? (c.kind === "fridge" ? "LOD" : "KUCH") : isCorner(c) ? `${Math.round(c.width / 10)}×${Math.round((c.width2 ?? c.width) / 10)}` : String(Math.round(c.width / 10));
+  const label = appliance ? ({ fridge: "LOD", cooker: "KUCH", hood: "OKAP" } as Record<string, string>)[c.kind] : c.kind === "slats" ? "" : isCorner(c) ? `${Math.round(c.width / 10)}×${Math.round((c.width2 ?? c.width) / 10)}` : String(Math.round(c.width / 10));
   return (
     <g>
-      <path d={path(outer)} fill={fill} stroke={stroke} strokeWidth={selected ? 2 : 1.2} strokeDasharray={c.kind === "wall" ? "6 4" : undefined} />
-      {c.kind !== "wall" && <path d={path(body)} fill="none" stroke={stroke} strokeOpacity={0.45} strokeWidth={0.8} />}
+      <path d={path(outer)} fill={fill} stroke={stroke} strokeWidth={selected ? 2 : c.kind === "slats" ? 0.6 : 1.2} strokeDasharray={high || c.kind === "slats" ? "6 4" : undefined} />
+      {c.kind === "slats" &&
+        slatPositions(c).map((x, i) => {
+          const sw = Math.min(c.slats?.width ?? 40, c.width);
+          const y0 = c.slats?.backing ? 10 : 0;
+          return (
+            <path
+              key={i}
+              d={localPath([
+                { x, y: y0 },
+                { x: x + sw, y: y0 },
+                { x: x + sw, y: c.depth },
+                { x, y: c.depth },
+              ])}
+              fill={selected ? "#fbbf24" : "#a16207"}
+              fillOpacity={0.75}
+              stroke="none"
+            />
+          );
+        })}
+      {c.kind === "slats" && c.slats?.backing && (
+        <path d={localPath([{ x: 0, y: 0 }, { x: c.width, y: 0 }, { x: c.width, y: 10 }, { x: 0, y: 10 }])} fill="#334155" stroke="none" />
+      )}
+      {!high && c.kind !== "slats" && <path d={path(body)} fill="none" stroke={stroke} strokeOpacity={0.45} strokeWidth={0.8} />}
       {(c.kind === "tall" || c.kind === "fridge") && !isCorner(c) && (
         <path d={`M${S(body[0]).x},${S(body[0]).y}L${S(body[2]).x},${S(body[2]).y}M${S(body[1]).x},${S(body[1]).y}L${S(body[3]).x},${S(body[3]).y}`} stroke={stroke} strokeOpacity={0.5} strokeWidth={0.8} />
       )}
@@ -1145,7 +1178,7 @@ function CabinetPlan({ c, pose, k, view, selected, hovered }: { c: Cabinet; pose
         </g>
       )}
       {fronts.map(([a, b], i) => (
-        <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={2.2} strokeDasharray={c.kind === "wall" ? "6 4" : undefined} />
+        <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={2.2} strokeDasharray={high ? "6 4" : undefined} />
       ))}
       {big && !hob && !sink && (
         <text x={centre.x} y={centre.y + 4} textAnchor="middle" className="cabinet-text" fill={stroke}>

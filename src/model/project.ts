@@ -1,6 +1,6 @@
 // Project document: what gets saved to a file / local storage.
 import { emptySketch, type Sketch } from "../sketch/types";
-import { DEFAULT_KITCHEN, emptyFurniture, type Cabinet, type FreezerLayout, type Furniture, type HobType, type KitchenSettings } from "./cabinets";
+import { DEFAULT_KITCHEN, emptyFurniture, type Cabinet, type FreezerLayout, type Furniture, type HobType, type HoodStyle, type KitchenSettings } from "./cabinets";
 import { isMaterial, type MaterialSlot } from "./materials";
 
 export interface RoomSettings {
@@ -77,11 +77,12 @@ export function parseProject(text: string): Project {
   };
 }
 
-const KINDS = ["base", "wall", "tall", "fridge", "cooker"];
+const KINDS = ["base", "wall", "tall", "fridge", "cooker", "hood", "slats"];
+const HOODS = ["chimney", "island", "slim"];
 const HOBS = ["induction", "ceramic", "gas"];
 const SINKS = ["single", "drainer", "oneHalf", "double"];
 const FREEZERS = ["bottom", "top", "none", "side"];
-const SECTIONS = ["door", "drawer", "flap", "open", "oven"];
+const SECTIONS = ["door", "drawer", "flap", "open", "oven", "dishwasher"];
 
 function parseFurniture(data: unknown): Furniture {
   const out = emptyFurniture();
@@ -126,13 +127,24 @@ function parseFurniture(data: unknown): Furniture {
     if (cc.sinkWidth !== undefined && !isNum(cc.sinkWidth)) delete cc.sinkWidth;
     if (cc.sinkFinish !== undefined && !isMaterial(cc.sinkFinish)) delete cc.sinkFinish;
     if (cc.sinkSide !== undefined && cc.sinkSide !== "left" && cc.sinkSide !== "right") delete cc.sinkSide;
-    if (cc.kind === "fridge" || cc.kind === "cooker") {
+    if (cc.kind === "slats") {
+      const sl: Record<string, unknown> = isObj(cc.slats) ? cc.slats : {};
+      cc.slats = {
+        width: isNum(sl.width) && sl.width > 0 ? sl.width : 40,
+        gap: isNum(sl.gap) && sl.gap >= 0 ? sl.gap : 30,
+        finish: isMaterial(sl.finish) ? sl.finish : "oak",
+        backing: isMaterial(sl.backing) ? sl.backing : undefined,
+        rails: sl.rails === true ? true : undefined,
+      };
+    } else delete cc.slats;
+    if (cc.kind === "fridge" || cc.kind === "cooker" || cc.kind === "hood") {
       const a: Record<string, unknown> = isObj(cc.appliance) ? cc.appliance : {};
       cc.appliance = {
         finish: isMaterial(a.finish) ? a.finish : "steel",
         freezer: typeof a.freezer === "string" && FREEZERS.includes(a.freezer) ? (a.freezer as FreezerLayout) : undefined,
         hinge: a.hinge === "left" || a.hinge === "right" ? a.hinge : undefined,
         hob: typeof a.hob === "string" && HOBS.includes(a.hob) ? (a.hob as HobType) : undefined,
+        hood: typeof a.hood === "string" && HOODS.includes(a.hood) ? (a.hood as HoodStyle) : undefined,
       };
     } else delete cc.appliance;
   }

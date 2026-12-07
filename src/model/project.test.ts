@@ -76,3 +76,17 @@ describe("appliances and colours in files", () => {
     expect(back.furniture.kitchen.materials.front).toBe("white-matt");
   });
 });
+
+describe("hoods, slats and dishwashers in files", () => {
+  it("round-trips them", () => {
+    const p = newProject("Inne", constrainedL());
+    const t = (id: string) => CABINET_TEMPLATES.find((x) => x.id === id)!.make(DEFAULT_KITCHEN);
+    p.furniture.cabinets.h = { id: "h", ...t("a-hood-island"), place: { x: 0, y: 0, angle: 0 } };
+    p.furniture.cabinets.s = { id: "s", ...t("s-panel"), place: { x: 0, y: 0, angle: 0 } };
+    p.furniture.cabinets.d = { id: "d", ...t("b-dw45"), place: { x: 0, y: 0, angle: 0 } };
+    const back = parseProject(serializeProject(p));
+    expect(back.furniture.cabinets.h.appliance?.hood).toBe("island");
+    expect(back.furniture.cabinets.s.slats).toEqual({ width: 30, gap: 15, finish: "oak", backing: "black-matt", rails: undefined });
+    expect(back.furniture.cabinets.d.sections[0].type).toBe("dishwasher");
+  });
+});

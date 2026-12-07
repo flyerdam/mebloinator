@@ -103,6 +103,9 @@ export const SLOT_CHOICES: Record<MaterialSlot, string[]> = {
 /** Slots that also take a colour picked by the user. */
 export const CUSTOM_COLOR_SLOTS: MaterialSlot[] = ["front", "worktop", "carcass", "plinth"];
 
+/** Slat screens: woods and a few colours. */
+export const SLAT_FINISHES = [...WOODS, "white-matt", "black-matt", "graphite"];
+
 /** Sinks: steel or granite composite. */
 export const SINK_FINISHES = ["steel", "granite", "black-matt", "graphite", "concrete", "quartz-white", "cashmere"];
 

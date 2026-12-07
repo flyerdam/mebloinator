@@ -15,6 +15,7 @@ import {
   frontRuns,
   sectionHeights,
   sinkLayout,
+  slatPositions,
   wallSnapStops,
   type Cabinet,
 } from "./cabinets";
@@ -280,5 +281,53 @@ describe("sinks", () => {
     const issues = cabinetIssues(cab, k).join(" ");
     expect(issues).toMatch(/szerszy/);
     expect(issues).toMatch(/szuflada/);
+  });
+});
+
+describe("dishwasher, hoods and slats", () => {
+  it("builds a 45 and a 60 dishwasher unit without a carcass, under the worktop", () => {
+    for (const [id, w] of [["b-dw45", 450], ["b-dw60", 600]] as const) {
+      const cab = make(id);
+      expect(cab.width).toBe(w);
+      const parts = cabinetParts(cab, k);
+      expect(parts.some((p) => p.role === "carcass" || p.role === "back")).toBe(false);
+      const front = parts.find((p) => p.name === "Front zmywarki")!;
+      expect(front.z).toBeGreaterThanOrEqual(k.plinthHeight);
+      expect(parts.some((p) => p.role === "worktop")).toBe(true);
+      expect(cabinetIssues(cab, k)).toEqual([]);
+    }
+  });
+
+  it("warns when the dishwasher niche is the wrong size", () => {
+    const cab = { ...make("b-dw60"), width: 550 };
+    expect(cabinetIssues(cab, k).join()).toMatch(/45 cm/);
+    const low = cabinetIssues(make("b-dw60"), { ...k, worktopHeight: 850 }).join();
+    expect(low).toMatch(/pod blatem/i);
+  });
+
+  it("hangs a chimney hood 650 mm above the worktop with its chimney against the wall", () => {
+    const h = make("a-hood");
+    expect(h.elevation).toBe(k.worktopHeight + 650);
+    expect(cabinetTop(h, k)).toBe(2600);
+    const parts = cabinetParts(h, k);
+    const chimney = parts.find((p) => p.name === "Komin")!;
+    expect(chimney.y).toBe(0);
+    expect(chimney.z + chimney.h).toBe(2600);
+    const island = cabinetParts(make("a-hood-island"), k).find((p) => p.name === "Komin")!;
+    expect(island.y).toBeGreaterThan(0);
+  });
+
+  it("spreads slats evenly with a slat at both ends", () => {
+    const s = make("s-screen");
+    const xs = slatPositions(s);
+    expect(xs[0]).toBe(0);
+    expect(xs[xs.length - 1] + 40).toBeCloseTo(s.width);
+    const gaps = xs.slice(1).map((x, i) => x - xs[i] - 40);
+    for (const g of gaps) expect(g).toBeCloseTo(gaps[0]);
+    expect(gaps[0]).toBeGreaterThanOrEqual(30);
+    const parts = cabinetParts(s, k);
+    expect(parts.filter((p) => p.name === "Lamela")).toHaveLength(xs.length);
+    expect(cabinetParts(make("s-panel"), k).some((p) => p.name === "Płyta tylna")).toBe(true);
+    expect(cabinetParts(make("s-screen-rails"), k).some((p) => p.name === "Listwa górna")).toBe(true);
   });
 });

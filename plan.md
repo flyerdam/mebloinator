@@ -26,6 +26,7 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 | 4 | Szafki parametryczne: dolne, górne, słupki, sekcje frontu, przyklejanie do ścian | ✅ |
 | 5 | Materiały i tekstury (fronty, blat, korpusy, cokół, uchwyty), szafki narożne L i skośne | ✅ |
 | 5b | Zakładki Pomieszczenie / Meble, macierz wiązań z podpowiedziami, płyty grzewcze, zlewozmywaki, AGD wolnostojące (lodówki, kuchenki), własne kolory, więcej dekorów drewna | ✅ |
+| 5c | Szafki pod zmywarkę 45 i 60 cm, okapy (kominowy, wyspowy, podszafkowy), ścianki i panele z lamel, zwijane grupy w bibliotece | ✅ |
 | 6 | Inne meble (szafy, regały, komody, stoły, krzesła, łóżka) i biblioteka szablonów (zapisywanie własnych szafek / zestawów) | ⏳ następny |
 | 7 | Widok ściany (rozwinięcie / elewacja), lista formatek do cięcia, eksport (PDF, CSV, obraz) | ⏳ |
 
@@ -35,6 +36,9 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 - **CAD:** wiązania geometryczne i wymiarowe, liczba stopni swobody, wykrywanie przewiązania, wymiary sterujące / informacyjne, linie pomocnicze, łączenie punktów, blokada współrzędnych.
 - **Szafki:** dolne / górne / słupki; sekcje: drzwi (1–2 skrzydła, zawiasy L/P), szuflady, klapy, półki otwarte, piekarnik; narożne L i skośne (strona narożnika dobierana automatycznie); przyciąganie do sąsiadów, ościeży i końców ścian; wymiary odstępów do wpisania na rzucie.
 - **Blat:** płyta grzewcza (indukcyjna, ceramiczna, gazowa; 30–90 cm), zlewozmywak (1 komora, z ociekaczem, 1,5, 2 komory; stal / granit) z baterią i wycięciem w blacie.
+- **Zmywarka do zabudowy:** szafki 45 cm (urządzenie 448 mm) i 60 cm (598 mm), wnęka 815–875 mm pod blatem, min. 550 mm głębokości – bez korpusu, z frontem w dekorze kuchni; ostrzeżenia, gdy wymiary nie pasują.
+- **Okapy:** kominowy (komin przy ścianie), wyspowy (komin na środku), podszafkowy (z wysuwem); domyślnie 65 cm nad blatem, przycisk „komin do sufitu”.
+- **Lamele:** ścianka działowa z lamel (wolnostojąca), z ramą, panel ścienny z płytą z tyłu; szerokość lameli, odstęp (wyrównywany, żeby po obu stronach była lamela), dekor.
 - **AGD wolnostojące:** lodówki (zamrażarka dół / góra / brak / side by side, zawiasy) i kuchenki (gaz / indukcja / ceramika, wysokość równo z blatem), wykończenie z katalogu lub dowolny kolor.
 - **Materiały:** ~30 dekorów (kolory, 14 gatunków drewna, marmury, granit, konglomerat, beton, metale), proceduralne tekstury w skali 1:1, kierunek słojów; własny kolor z palety (mat / połysk); front indywidualny dla szafki; fronty bezuchwytowe.
 
