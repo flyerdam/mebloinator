@@ -34,6 +34,14 @@ export function material3d(id: string, grain: Grain = "v", highlight = false): T
     emissive: highlight ? new THREE.Color("#f59e0b") : new THREE.Color("#000000"),
     emissiveIntensity: highlight ? 0.28 : 0,
   });
+  if (def.opacity !== undefined) {
+    // Glass: see-through, and drawn after opaque things without hiding them.
+    m.transparent = true;
+    m.opacity = def.opacity;
+    m.depthWrite = false;
+    m.metalness = 0.1;
+    m.roughness = 1 - def.gloss;
+  }
   cache.set(key, m);
   return m;
 }

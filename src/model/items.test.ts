@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { addPolygon, constrainedL } from "../sketch/examples";
 import { emptySketch } from "../sketch/types";
-import { cabinetTarget } from "./cabinetSnap";
-import { CABINET_TEMPLATES, cabinetIssues, cabinetParts, DEFAULT_KITCHEN, frontLayout, isItem, type Cabinet } from "./cabinets";
+import { cabinetTarget, surfaceBelow } from "./cabinetSnap";
+import { CABINET_TEMPLATES, cabinetIssues, cabinetParts, cabinetTop, DEFAULT_KITCHEN, frontLayout, isItem, type Cabinet } from "./cabinets";
+import { bedMattress, ITEM_TEMPLATES, tvInches, tvWidth } from "./items";
+import { materialDef } from "./materials";
 import { newProject, parseProject, serializeProject, DEFAULT_ROOM_SETTINGS } from "./project";
 import { buildRoomGeometry } from "./walls";
 
@@ -15,7 +17,7 @@ const finite = (c: Cabinet) =>
   cabinetParts(c, DEFAULT_KITCHEN).every((p) => [p.x, p.y, p.z, p.w, p.d, p.h].every(Number.isFinite) && (p.poly ?? []).every((v) => Number.isFinite(v.x) && Number.isFinite(v.y)));
 
 describe("living room furniture, cat trees and coffee machines", () => {
-  const ids = ["k-sofa3", "k-sofa2", "k-corner", "k-corner-big", "k-armchair", "t-coffee", "t-coffee-round", "t-coffee-nest", "t-side", "c-small", "c-tower", "c-extreme", "e-auto", "e-espresso", "e-cafe", "e-capsule", "e-drip"];
+  const ids = ITEM_TEMPLATES.map((t) => t.id);
 
   it.each(ids)("%s builds finite parts inside its outline, without warnings", (id) => {
     const c = make(id);
@@ -32,6 +34,14 @@ describe("living room furniture, cat trees and coffee machines", () => {
       if (p.name !== "Rączka kolby") expect(p.y + p.d).toBeLessThanOrEqual(Math.max(c.depth, W2) + 1);
     }
     expect(cabinetIssues(c, DEFAULT_KITCHEN)).toEqual([]);
+  });
+
+  it.each(ids.filter((id) => !id.startsWith("e-")))("%s stays between its elevation and height", (id) => {
+    const c = make(id);
+    for (const p of cabinetParts(c, DEFAULT_KITCHEN)) {
+      expect(p.z).toBeGreaterThanOrEqual(c.elevation - 1);
+      expect(p.z + p.h).toBeLessThanOrEqual(c.elevation + c.height + 1);
+    }
   });
 
   it("mirrors a corner sofa when the corner is on the right", () => {
@@ -136,5 +146,81 @@ describe("files", () => {
     const back = parseProject(serializeProject(p));
     expect(back.furniture.cabinets.a.item?.style).toBe("small");
     expect(back.furniture.cabinets.b.sections[0].columns).toBeUndefined();
+  });
+});
+
+describe("TVs, beds, desks and microwaves", () => {
+  it("sizes TVs by their diagonal", () => {
+    for (const n of [32, 43, 55, 65, 75, 85]) expect(tvInches(tvWidth(n))).toBe(n);
+    expect(tvInches(make("tv-55-wall").width)).toBe(55);
+  });
+
+  it("hangs a wall TV with its screen at the front", () => {
+    const c = make("tv-55-wall");
+    const screen = cabinetParts(c, DEFAULT_KITCHEN).find((p) => p.name === "Ekran")!;
+    expect(screen.finish).toBe("glass");
+    expect(screen.y + screen.d).toBeCloseTo(c.depth);
+    expect(screen.z).toBeGreaterThanOrEqual(c.elevation);
+  });
+
+  it("names beds by their mattress", () => {
+    expect(bedMattress(make("bed-160"))).toEqual({ width: 1600, length: 2000 });
+    expect(bedMattress(make("bed-90"))).toEqual({ width: 900, length: 2000 });
+    expect(cabinetIssues(make("bed-160", { width: 500 }), DEFAULT_KITCHEN).join()).toMatch(/Materac/);
+    const names = cabinetParts(make("bed-140"), DEFAULT_KITCHEN).map((p) => p.name);
+    for (const n of ["Wezgłowie", "Materac", "Kołdra", "Poduszka"]) expect(names).toContain(n);
+  });
+
+  it("builds every desk style with its top at the given height", () => {
+    for (const style of ["frame", "pedestal", "legs"]) {
+      const c = make("d-frame", { item: { style, finish: "oak", accent: "black-metal" } });
+      const top = cabinetParts(c, DEFAULT_KITCHEN).find((p) => p.name === "Blat")!;
+      expect(top.z + top.h).toBeCloseTo(c.height);
+    }
+  });
+
+  it("puts microwaves on the worktop and warns when one is on the floor", () => {
+    expect(make("m-digital").elevation).toBe(DEFAULT_KITCHEN.worktopHeight);
+    expect(cabinetIssues(make("m-knobs", { elevation: 0 }), DEFAULT_KITCHEN).join()).toMatch(/Mikrofala/);
+  });
+
+  it("builds a built-in microwave in a tall unit and a wall unit, without a handle", () => {
+    for (const id of ["t-oven-mw", "w-microwave"]) {
+      const c = make(id);
+      const fronts = frontLayout(c, DEFAULT_KITCHEN).filter((f) => f.type === "microwave");
+      expect(fronts).toHaveLength(1);
+      expect(fronts[0].handle).toBe("none");
+      const names = cabinetParts(c, DEFAULT_KITCHEN).map((p) => p.name);
+      expect(names).toContain("Mikrofala");
+      expect(names).toContain("Front mikrofali");
+      expect(cabinetIssues(c, DEFAULT_KITCHEN)).toEqual([]);
+    }
+  });
+
+  it("offers glass table tops that render see-through", () => {
+    expect(materialDef("glass-clear").opacity).toBeLessThan(1);
+    const names = cabinetParts(make("t-coffee-oval-glass"), DEFAULT_KITCHEN).map((p) => p.name);
+    expect(names).toContain("Rama blatu");
+    const wood = cabinetParts(make("t-coffee-oval"), DEFAULT_KITCHEN).map((p) => p.name);
+    expect(wood).not.toContain("Rama blatu");
+  });
+
+  it("stands a TV on the TV unit and a microwave on the worktop under it", () => {
+    const sketch = emptySketch();
+    const room = buildRoomGeometry(sketch, DEFAULT_ROOM_SETTINGS);
+    const unit = make("f-tv-legs");
+    const tv = make("tv-65-stand");
+    expect(surfaceBelow(tv, [unit, tv], sketch, room, DEFAULT_KITCHEN)).toBeCloseTo(cabinetTop(unit, DEFAULT_KITCHEN));
+    expect(surfaceBelow(tv, [tv], sketch, room, DEFAULT_KITCHEN)).toBeNull();
+    const base = make("b-door");
+    const mw = make("m-digital");
+    expect(surfaceBelow(mw, [base, mw], sketch, room, DEFAULT_KITCHEN)).toBeCloseTo(DEFAULT_KITCHEN.worktopHeight);
+  });
+
+  it("round-trips the new furniture and a microwave section through a project file", () => {
+    const p = newProject();
+    for (const id of ["tv-55-wall", "bed-160", "d-pedestal", "m-digital", "t-oven-mw"]) p.furniture.cabinets[id] = make(id);
+    const back = parseProject(serializeProject(p));
+    expect(back.furniture.cabinets).toEqual(p.furniture.cabinets);
   });
 });

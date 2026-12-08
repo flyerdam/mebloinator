@@ -14,6 +14,8 @@ export interface MaterialDef {
   /** 0 = dead matt, 1 = high gloss. */
   gloss: number;
   metal?: boolean;
+  /** See-through (glass): 0 = invisible, 1 = opaque. */
+  opacity?: number;
   /** Size of one texture tile, mm. */
   tile?: number;
 }
@@ -27,20 +29,20 @@ export const MATERIALS: MaterialDef[] = [
   { id: "navy", name: "Granat", pattern: "solid", base: "#2d3b52", gloss: 0.2 },
   { id: "graphite", name: "Grafit", pattern: "solid", base: "#3c3f44", gloss: 0.15 },
   { id: "black-matt", name: "Czarny mat", pattern: "solid", base: "#1d1e20", gloss: 0.1 },
-  { id: "oak", name: "Dąb naturalny", pattern: "wood", base: "#c49a6c", accent: "#94673f", gloss: 0.2, tile: 1200 },
-  { id: "oak-white", name: "Dąb bielony", pattern: "wood", base: "#ddd0bc", accent: "#b7a283", gloss: 0.15, tile: 1200 },
-  { id: "walnut", name: "Orzech", pattern: "wood", base: "#6e4b33", accent: "#43291a", gloss: 0.25, tile: 1200 },
-  { id: "ash-black", name: "Jesion czarny", pattern: "wood", base: "#2e2a27", accent: "#4f4741", gloss: 0.15, tile: 1200 },
-  { id: "oak-sonoma", name: "Dąb sonoma", pattern: "wood", base: "#d6b685", accent: "#b48c5a", gloss: 0.15, tile: 1200 },
-  { id: "oak-honey", name: "Dąb miodowy", pattern: "wood", base: "#c98d4c", accent: "#9a6430", gloss: 0.2, tile: 1200 },
-  { id: "oak-smoked", name: "Dąb wędzony", pattern: "wood", base: "#5e4634", accent: "#3b2a1e", gloss: 0.2, tile: 1200 },
-  { id: "oak-grey", name: "Dąb szary", pattern: "wood", base: "#a49d92", accent: "#7d766b", gloss: 0.15, tile: 1200 },
+  { id: "oak", name: "Dąb naturalny", pattern: "wood", base: "#c49a6c", accent: "#94673f", gloss: 0.2, tile: 1000 },
+  { id: "oak-white", name: "Dąb bielony", pattern: "wood", base: "#ddd0bc", accent: "#b7a283", gloss: 0.15, tile: 1000 },
+  { id: "walnut", name: "Orzech", pattern: "wood", base: "#6e4b33", accent: "#43291a", gloss: 0.25, tile: 1000 },
+  { id: "ash-black", name: "Jesion czarny", pattern: "wood", base: "#2e2a27", accent: "#4f4741", gloss: 0.15, tile: 1000 },
+  { id: "oak-sonoma", name: "Dąb sonoma", pattern: "wood", base: "#d6b685", accent: "#b48c5a", gloss: 0.15, tile: 1000 },
+  { id: "oak-honey", name: "Dąb miodowy", pattern: "wood", base: "#c98d4c", accent: "#9a6430", gloss: 0.2, tile: 1000 },
+  { id: "oak-smoked", name: "Dąb wędzony", pattern: "wood", base: "#5e4634", accent: "#3b2a1e", gloss: 0.2, tile: 1000 },
+  { id: "oak-grey", name: "Dąb szary", pattern: "wood", base: "#a49d92", accent: "#7d766b", gloss: 0.15, tile: 1000 },
   { id: "beech", name: "Buk", pattern: "wood", base: "#dcb48c", accent: "#c08f63", gloss: 0.2, tile: 1000 },
-  { id: "ash", name: "Jesion naturalny", pattern: "wood", base: "#e3d2b2", accent: "#bca37b", gloss: 0.15, tile: 1200 },
+  { id: "ash", name: "Jesion naturalny", pattern: "wood", base: "#e3d2b2", accent: "#bca37b", gloss: 0.15, tile: 1000 },
   { id: "cherry", name: "Wiśnia", pattern: "wood", base: "#a3613d", accent: "#73391f", gloss: 0.3, tile: 1000 },
-  { id: "teak", name: "Tek", pattern: "wood", base: "#8f5f36", accent: "#62401f", gloss: 0.25, tile: 1200 },
-  { id: "pine", name: "Sosna", pattern: "wood", base: "#e4c38e", accent: "#c4955a", gloss: 0.15, tile: 900 },
-  { id: "wenge", name: "Wenge", pattern: "wood", base: "#3f2d23", accent: "#1f1510", gloss: 0.2, tile: 1200 },
+  { id: "teak", name: "Tek", pattern: "wood", base: "#8f5f36", accent: "#62401f", gloss: 0.25, tile: 1000 },
+  { id: "pine", name: "Sosna", pattern: "wood", base: "#e4c38e", accent: "#c4955a", gloss: 0.15, tile: 1000 },
+  { id: "wenge", name: "Wenge", pattern: "wood", base: "#3f2d23", accent: "#1f1510", gloss: 0.2, tile: 1000 },
   { id: "marble-white", name: "Marmur biały", pattern: "marble", base: "#eeeeeb", accent: "#8f969c", gloss: 0.65, tile: 1600 },
   { id: "marble-black", name: "Marmur czarny", pattern: "marble", base: "#1e1f22", accent: "#d8d6d0", gloss: 0.65, tile: 1600 },
   { id: "granite", name: "Granit grafitowy", pattern: "granite", base: "#2f3133", accent: "#9a9c9e", gloss: 0.55, tile: 600 },
@@ -62,6 +64,12 @@ export const MATERIALS: MaterialDef[] = [
   { id: "leather-cognac", name: "Skóra koniak", pattern: "solid", base: "#8a4b25", gloss: 0.4 },
   { id: "leather-black", name: "Skóra czarna", pattern: "solid", base: "#1f1d1c", gloss: 0.4 },
   { id: "sisal", name: "Sizal", pattern: "rope", base: "#cbb68b", accent: "#9c8558", gloss: 0.02, tile: 400 },
+  { id: "linen-white", name: "Pościel biała", pattern: "fabric", base: "#f1efe9", accent: "#e1ddd3", gloss: 0.02, tile: 150 },
+  { id: "linen-beige", name: "Len beżowy", pattern: "fabric", base: "#d9cbb4", accent: "#c3b399", gloss: 0.02, tile: 150 },
+  { id: "linen-grey", name: "Len szary", pattern: "fabric", base: "#a9aaa6", accent: "#93948f", gloss: 0.02, tile: 150 },
+  { id: "glass-clear", name: "Szkło bezbarwne", pattern: "solid", base: "#d6e6e4", gloss: 0.95, opacity: 0.28 },
+  { id: "glass-smoked", name: "Szkło dymione", pattern: "solid", base: "#3f444a", gloss: 0.95, opacity: 0.6 },
+  { id: "glass-frosted", name: "Szkło satynowe", pattern: "solid", base: "#e8ecec", gloss: 0.35, opacity: 0.75 },
 ];
 
 const BY_ID = new Map(MATERIALS.map((m) => [m.id, m]));
@@ -128,7 +136,22 @@ export const FABRICS = ["fabric-grey", "fabric-light", "boucle", "fabric-green",
 export const PLUSH = ["fabric-light", "fabric-grey", "boucle", "fabric-mustard", "fabric-terracotta", "fabric-pink", "fabric-navy", "black-matt"];
 
 /** Table tops. */
-export const TABLE_TOPS = [...WOODS, "marble-white", "marble-black", "granite", "concrete", "white-matt", "black-matt", "brass"];
+export const TABLE_TOPS = ["glass-clear", "glass-smoked", "glass-frosted", ...WOODS, "marble-white", "marble-black", "granite", "concrete", "white-matt", "black-matt", "brass"];
+
+/** Glass decors. */
+export const GLASSES = ["glass-clear", "glass-smoked", "glass-frosted"];
+
+/** Duvets and bedding. */
+export const BEDDING = ["linen-white", "linen-beige", "linen-grey", "fabric-light", "fabric-grey", "fabric-green", "fabric-navy", "fabric-mustard", "fabric-terracotta", "fabric-pink", "boucle"];
+
+/** Bed frames: upholstery and wood. */
+export const BED_FRAMES = [...FABRICS, ...WOODS, "white-matt", "black-matt", "graphite"];
+
+/** Desk tops. */
+export const DESK_TOPS = [...WOODS, "white-matt", "light-grey", "black-matt", "graphite", "concrete", "glass-smoked", "glass-frosted"];
+
+/** TV and small appliance bodies. */
+export const TV_FINISHES = ["black-matt", "graphite", "steel", "aluminium", "white-gloss"];
 
 /** Legs and frames. */
 export const LEG_FINISHES = ["black-metal", "brass", "steel", "aluminium", "oak", "walnut", "beech", "ash-black", "white-matt"];

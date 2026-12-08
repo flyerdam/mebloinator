@@ -13,10 +13,11 @@ export { circle, roundRect, type Part, type PartFinish, type PartRole, type Rect
 
 /**
  * `free`: a free-standing cabinet with its own height (TV units, display cabinets).
- * `sofa`, `table`, `cattree`, `coffee`: furniture and small appliances built by `items.ts`.
+ * `sofa`, `table`, `cattree`, `coffee`, `tv`, `bed`, `desk`, `microwave`: furniture and small appliances built by `items.ts`.
  */
-export type CabinetKind = "base" | "wall" | "tall" | "free" | "fridge" | "cooker" | "hood" | "slats" | "sofa" | "table" | "cattree" | "coffee";
-export type ItemKind = "sofa" | "table" | "cattree" | "coffee";
+export type CabinetKind = "base" | "wall" | "tall" | "free" | "fridge" | "cooker" | "hood" | "slats" | "sofa" | "table" | "cattree" | "coffee" | "tv" | "bed" | "desk" | "microwave";
+export const ITEM_KINDS = ["sofa", "table", "cattree", "coffee", "tv", "bed", "desk", "microwave"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
 export type HoodStyle = "chimney" | "island" | "slim";
 export type HobType = "induction" | "ceramic" | "gas";
 export type FreezerLayout = "bottom" | "top" | "none" | "side";
@@ -48,7 +49,9 @@ export interface SlatOptions {
   /** Top and bottom rails tying the slats together. */
   rails?: boolean;
 }
-export type SectionType = "door" | "drawer" | "flap" | "open" | "oven" | "dishwasher";
+export type SectionType = "door" | "drawer" | "flap" | "open" | "oven" | "microwave" | "dishwasher";
+/** Built-in appliances behind a front band: no shelves, no columns, no dividers. */
+export const isBuiltIn = (t: SectionType) => t === "oven" || t === "microwave";
 
 /** One horizontal band of the front, listed from the bottom up. */
 export interface FrontSection {
@@ -81,12 +84,15 @@ export interface ItemOptions {
 export const ITEM_STYLES: Record<ItemKind | "free", Record<string, string>> = {
   free: { legs: "Na nóżkach", plinth: "Na cokole", hang: "Wisząca" },
   sofa: { modern: "Nowoczesna", classic: "Klasyczna" },
-  table: { rect: "Prostokątny z półką", round: "Okrągły na kolumnie", nest: "Dwa stoliki (zestaw)" },
+  table: { rect: "Prostokątny z półką", round: "Okrągły na kolumnie", oval: "Owalny / okrągły na nóżkach", nest: "Dwa stoliki (zestaw)" },
   cattree: { small: "Mały", tower: "Wieża", extreme: "Ekstremalny do sufitu" },
   coffee: { auto: "Automatyczny", espresso: "Kolbowy", capsule: "Kapsułkowy", drip: "Przelewowy" },
+  tv: { wall: "Na ścianie", stand: "Na stopie", feet: "Na nóżkach" },
+  bed: { upholstered: "Tapicerowane", wood: "Drewniane", low: "Niskie (japońskie)" },
+  desk: { frame: "Na stelażu", pedestal: "Z kontenerkiem", legs: "Klasyczne z szufladą" },
+  microwave: { digital: "Z wyświetlaczem", knobs: "Z pokrętłami" },
 };
-export const isItem = (cab: Pick<Cabinet, "kind">): cab is Cabinet & { kind: ItemKind } =>
-  cab.kind === "sofa" || cab.kind === "table" || cab.kind === "cattree" || cab.kind === "coffee";
+export const isItem = (cab: Pick<Cabinet, "kind">): cab is Cabinet & { kind: ItemKind } => (ITEM_KINDS as readonly string[]).includes(cab.kind);
 /** Kinds that keep their orientation instead of turning to face a wall they are dragged to. */
 export const isTurnable = (cab: Pick<Cabinet, "kind">) => cab.kind === "slats" || cab.kind === "sofa" || cab.kind === "table" || cab.kind === "cattree";
 
@@ -206,6 +212,10 @@ export const KIND_LABELS: Record<CabinetKind, string> = {
   table: "Stolik",
   cattree: "Drapak",
   coffee: "Ekspres",
+  tv: "Telewizor",
+  bed: "Łóżko",
+  desk: "Biurko",
+  microwave: "Mikrofala",
 };
 export const HOOD_LABELS: Record<HoodStyle, string> = { chimney: "Kominowy", island: "Wyspowy", slim: "Podszafkowy" };
 export const HOB_LABELS: Record<HobType, string> = { induction: "Indukcyjna", ceramic: "Ceramiczna", gas: "Gazowa" };
@@ -231,6 +241,7 @@ export const SECTION_LABELS: Record<SectionType, string> = {
   flap: "Klapa",
   open: "Otwarta półka",
   oven: "Piekarnik",
+  microwave: "Mikrofala",
   dishwasher: "Zmywarka (front)",
 };
 
@@ -496,6 +507,14 @@ function frontParts(cab: Cabinet, k: KitchenSettings, runs: FrontRun[], push: (p
   for (const r of runs) {
     const at = (s: number, out: number): Vec => add(add(r.p, scale(r.dir, s)), scale(r.n, out));
     for (const f of layoutFronts(r.sections, r.len, z0, h, k.frontGap)) {
+      if (f.type === "microwave") {
+        // Black glass door: window on the left, control strip on the right, no handle.
+        const cw = Math.min(140, f.w * 0.28);
+        push(slab("Front mikrofali", "appliance", at(f.x, 0), at(f.x + f.w, 0), r.n, 22, f.z, f.h));
+        push({ ...slab("Okno mikrofali", "appliance", at(f.x + 40, 22), at(f.x + f.w - cw - 30, 22), r.n, 1, f.z + 45, f.h - 90), finish: "graphite" });
+        push(slab("Panel sterowania", "handle", at(f.x + f.w - cw, 22), at(f.x + f.w - 15, 22), r.n, 2, f.z + 15, f.h - 30));
+        continue;
+      }
       if (f.type === "oven") {
         push(slab("Front piekarnika", "appliance", at(f.x, 0), at(f.x + f.w, 0), r.n, 22, f.z, f.h));
         push(slab("Uchwyt piekarnika", "handle", at(f.x + 60, 22), at(f.x + f.w - 60, 22), r.n, 25, f.z + f.h - 70, 16));
@@ -561,9 +580,9 @@ export function cabinetParts(cab: Cabinet, k: KitchenSettings): Part[] {
   let z = z0;
   cab.sections.forEach((s, i) => {
     const sh = heights[i];
-    const n = s.type === "drawer" || s.type === "oven" ? 0 : Math.max(0, Math.round(s.shelves ?? 0));
+    const n = s.type === "drawer" || isBuiltIn(s.type) ? 0 : Math.max(0, Math.round(s.shelves ?? 0));
     for (let j = 1; j <= n; j++) p(`Półka`, "shelf", t, bt, z + (sh * j) / (n + 1) - t / 2, W - 2 * t, D - bt - 20, t);
-    const cols = s.type === "oven" || s.type === "dishwasher" ? 1 : sectionColumns(s);
+    const cols = isBuiltIn(s.type) || s.type === "dishwasher" ? 1 : sectionColumns(s);
     for (let j = 1; j < cols; j++) p("Przegroda pionowa", "carcass", (j * W) / cols - t / 2, bt, z, t, D - bt, sh);
     if (s.type === "drawer") {
       // Simple drawer box behind each front.
@@ -576,9 +595,10 @@ export function cabinetParts(cab: Cabinet, k: KitchenSettings): Part[] {
       }
     }
     if (s.type === "oven") p("Piekarnik", "appliance", t, D - 540, z + 2, W - 2 * t, 540, sh - 4);
+    if (s.type === "microwave") p("Mikrofala", "appliance", t, Math.max(bt, D - 400), z + 2, W - 2 * t, Math.min(400, D - bt), sh - 4);
     const next = cab.sections[i + 1];
     z += sh;
-    if (next && !(s.type === "drawer" && next.type === "drawer") && s.type !== "oven" && next.type !== "oven")
+    if (next && !(s.type === "drawer" && next.type === "drawer") && !isBuiltIn(s.type) && !isBuiltIn(next.type))
       p("Przegroda", "carcass", t, bt, z - t / 2, W - 2 * t, D - bt, t);
   });
 
@@ -1170,7 +1190,7 @@ export function wallSnapStops(
 export interface CabinetTemplate {
   id: string;
   name: string;
-  group: "Dolne" | "Górne" | "Słupki" | "AGD" | "Ekspresy" | "Salon" | "Wypoczynek" | "Lamele" | "Drapaki";
+  group: "Dolne" | "Górne" | "Słupki" | "AGD" | "Ekspresy" | "Salon" | "RTV" | "Wypoczynek" | "Sypialnia" | "Biuro" | "Lamele" | "Drapaki";
   make: (k: KitchenSettings) => Omit<Cabinet, "id" | "place" | "attach">;
 }
 
@@ -1318,6 +1338,7 @@ export const CABINET_TEMPLATES: CabinetTemplate[] = [
   { id: "w-door", name: "Górna z drzwiami", group: "Górne", make: wall("Górna 60", 600, 720, [{ type: "door", doors: 1, hinge: "left", shelves: 1 }]) },
   { id: "w-door2", name: "Górna dwudrzwiowa", group: "Górne", make: wall("Górna 80", 800, 720, [{ type: "door", doors: 2, shelves: 1 }]) },
   { id: "w-flap", name: "Górna z klapą", group: "Górne", make: wall("Górna z klapą 60", 600, 360, [{ type: "flap", shelves: 0 }]) },
+  { id: "w-microwave", name: "Górna z mikrofalą", group: "Górne", make: wall("Górna z mikrofalą 60", 600, 720, [{ type: "microwave", height: 390 }, { type: "flap", shelves: 0 }]) },
   { id: "w-open", name: "Półka otwarta", group: "Górne", make: wall("Półka 60", 600, 360, [{ type: "open", shelves: 0 }]) },
   { id: "w-corner-l", name: "Górna narożna L", group: "Górne", make: corner("L", "wall", "Górna narożna L 60×60", 600) },
   { id: "w-corner-d", name: "Górna narożna skośna", group: "Górne", make: corner("diagonal", "wall", "Górna narożna skośna 60×60", 600) },
@@ -1336,6 +1357,18 @@ export const CABINET_TEMPLATES: CabinetTemplate[] = [
       { type: "drawer", height: 250 },
       { type: "oven", height: 595 },
       { type: "door", doors: 1, hinge: "left", shelves: 1 },
+    ]),
+  },
+  {
+    id: "t-oven-mw",
+    name: "Słupek z piekarnikiem i mikrofalą",
+    group: "Słupki",
+    make: tall("Słupek z piekarnikiem i mikrofalą 60", 600, [
+      { type: "drawer", height: 250 },
+      { type: "drawer", height: 250 },
+      { type: "oven", height: 595 },
+      { type: "microwave", height: 390 },
+      { type: "flap", shelves: 0 },
     ]),
   },
   {

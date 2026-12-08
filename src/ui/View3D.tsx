@@ -12,6 +12,7 @@ import { add, scale } from "../sketch/geometry";
 import { cabinetParts, cabinetPose, cabinetTop, footprint, toPlan, type Cabinet, type KitchenSettings, type Part, type Pose } from "../model/cabinets";
 import { applianceMaterial, clearGlassMaterial, markMaterial, material3d, physicalUVs } from "./materials3d";
 import { EMPTY_SELECTION } from "../sketch/actions";
+import { materialDef } from "../model/materials";
 
 // Plan coordinates are millimetres with Y up on paper. In 3D we use metres with Y up in space:
 // plan (x, y) → world (x, 0, -y), so the plan seen from above matches the 2D view.
@@ -95,6 +96,9 @@ function Opening3D({ og, wallHeight, wallColor }: { og: OpeningGeometry; wallHei
     </group>
   );
 }
+
+/** Glass lets light through, so it casts no shadow. */
+const seeThrough = (part: Part, c: Cabinet) => part.finish === "clear" || materialDef(part.finish ?? (part.role === "item" ? c.item?.finish : undefined)).opacity !== undefined;
 
 /** Which decor and grain direction a part gets. */
 function partMaterial(part: Part, c: Cabinet, k: KitchenSettings, highlight: boolean): THREE.Material {
@@ -181,7 +185,7 @@ function Cabinet3D({ c, pose, k, selected }: { c: Cabinet; pose: Pose; k: Kitche
       }}
     >
       {meshes.map(({ part, geo, position, rotation }, i) => (
-        <mesh key={i} geometry={geo} position={position} rotation={[0, 0, rotation]} material={partMaterial(part, c, k, selected)} castShadow={part.finish !== "clear"} receiveShadow>
+        <mesh key={i} geometry={geo} position={position} rotation={[0, 0, rotation]} material={partMaterial(part, c, k, selected)} castShadow={!seeThrough(part, c)} receiveShadow>
           {(part.role === "front" || part.role === "worktop") && <Edges threshold={20} color={selected ? "#d97706" : "#8f877c"} lineWidth={0.6} />}
         </mesh>
       ))}

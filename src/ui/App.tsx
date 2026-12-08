@@ -19,12 +19,32 @@ import { Wizard } from "./Wizard";
 const View3D = lazy(() => import("./View3D").then((m) => ({ default: m.View3D })));
 
 type ViewMode = "2d" | "split" | "3d";
+/** Panels that slide over the views on tablets and phones. */
+type Drawer = "tools" | "side" | "menu" | null;
+
+/** Tablets and phones: the toolbar and the side panel become drawers. */
+const NARROW = "(max-width: 1100px)";
+const PHONE = "(max-width: 700px)";
+
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const f = () => setOn(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [query]);
+  return on;
+}
 /** Top-level tabs: the room (walls, openings, CAD constraints) and furniture. */
 type Tab = "room" | "furniture";
 
 export function App() {
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<ViewMode>("split");
+  // Two views side by side are too small on a phone: start with the plan alone.
+  const [mode, setMode] = useState<ViewMode>(() => (window.matchMedia(PHONE).matches ? "2d" : "split"));
+  const narrow = useMedia(NARROW);
+  const [drawer, setDrawer] = useState<Drawer>(null);
   const [wizard, setWizard] = useState(false);
   const [tab, setTabState] = useState<Tab>("room");
   const ready = useEditor((s) => !!s.solver);
@@ -43,6 +63,19 @@ export function App() {
     if (selection.cabinets.length || tool === "cabinet") setTabState("furniture");
     else if (selection.lines.length || selection.points.length || selection.openings.length || selection.constraints.length) setTabState("room");
   }, [selection, tool]);
+  // Drawers on small screens: what you tap on the plan opens its properties; picking a tool or a
+  // piece of furniture closes the toolbar so the plan is free to click.
+  const anySelected = selection.cabinets.length + selection.lines.length + selection.points.length + selection.openings.length + selection.constraints.length > 0;
+  useEffect(() => {
+    if (!narrow) return;
+    setDrawer((d) => (anySelected ? "side" : d === "side" ? null : d));
+  }, [narrow, anySelected, selection]);
+  useEffect(() => {
+    if (narrow && tool !== "select") setDrawer((d) => (d === "tools" ? null : d));
+  }, [narrow, tool]);
+  useEffect(() => {
+    if (!narrow) setDrawer(null);
+  }, [narrow]);
 
   useEffect(() => {
     loadSolver()
@@ -64,9 +97,20 @@ export function App() {
   if (!ready) return <div className="splash">Ładowanie solvera…</div>;
 
   return (
-    <div className="app">
-      <TopBar mode={mode} setMode={setMode} openWizard={() => setWizard(true)} tab={tab} setTab={setTab} />
-      {tab === "room" ? <RoomToolbar /> : <FurnitureToolbar />}
+    <div className={`app ${drawer ? `show-${drawer}` : ""}`}>
+      <TopBar
+        mode={mode}
+        setMode={setMode}
+        openWizard={() => {
+          setDrawer(null);
+          setWizard(true);
+        }}
+        tab={tab}
+        setTab={setTab}
+        drawer={drawer}
+        toggle={(d) => setDrawer((cur) => (cur === d ? null : d))}
+      />
+      {tab === "room" ? <RoomToolbar onClose={() => setDrawer(null)} /> : <FurnitureToolbar onClose={() => setDrawer(null)} />}
       <main className={`views views-${mode}`}>
         {mode !== "3d" && (
           <section className="pane">
@@ -82,7 +126,7 @@ export function App() {
           </section>
         )}
       </main>
-      <SidePanel tab={tab} />
+      <SidePanel tab={tab} onClose={() => setDrawer(null)} />
       {wizard && <Wizard onClose={() => setWizard(false)} />}
     </div>
   );
@@ -94,12 +138,16 @@ function TopBar({
   openWizard,
   tab,
   setTab,
+  drawer,
+  toggle,
 }: {
   mode: ViewMode;
   setMode: (m: ViewMode) => void;
   openWizard: () => void;
   tab: Tab;
   setTab: (t: Tab) => void;
+  drawer: Drawer;
+  toggle: (d: Drawer) => void;
 }) {
   const undo = useEditor((s) => s.undo);
   const redo = useEditor((s) => s.redo);
@@ -136,17 +184,25 @@ function TopBar({
 
   return (
     <header className="topbar">
-      <strong>Mebloinator</strong>
+      <button className={`drawer-toggle ${drawer === "tools" ? "active" : ""}`} onClick={() => toggle("tools")} title={tab === "room" ? "Narzędzia" : "Biblioteka mebli"}>
+        ☰ <span className="drawer-label">{tab === "room" ? "Narzędzia" : "Meble"}</span>
+      </button>
+      <strong className="brand">Mebloinator</strong>
       <input className="project-name" value={name} onChange={(e) => useEditor.getState().setProjectName(e.target.value)} title="Nazwa projektu" />
       <nav className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "room"} className={tab === "room" ? "on" : ""} onClick={() => setTab("room")}>
-          Pomieszczenie <span className="muted small">ściany · wiązania</span>
+          <span className="tab-long">Pomieszczenie</span>
+          <span className="tab-short">Pokój</span> <span className="muted small tab-sub">ściany · wiązania</span>
         </button>
         <button role="tab" aria-selected={tab === "furniture"} className={tab === "furniture" ? "on" : ""} onClick={() => setTab("furniture")}>
-          Meble <span className="muted small">szafki · AGD</span>
+          Meble <span className="muted small tab-sub">szafki · AGD</span>
         </button>
       </nav>
-      <div className="group">
+      <button className={`menu-toggle ${drawer === "menu" ? "active" : ""}`} onClick={() => toggle("menu")} title="Plik i przykłady">
+        ⋯
+      </button>
+      <div className="group file-menu" onClick={(e) => (e.target as HTMLElement).tagName === "BUTTON" && drawer === "menu" && toggle("menu")}>
+        <input className="project-name menu-name" value={name} onChange={(e) => useEditor.getState().setProjectName(e.target.value)} title="Nazwa projektu" aria-label="Nazwa projektu" />
         <button onClick={openWizard} title="Nowe pomieszczenie z kreatora: kilka pytań o kształt i wymiary">
           Nowy…
         </button>
@@ -185,12 +241,13 @@ function TopBar({
       <div className="segmented">
         {(
           [
-            ["2d", "Rzut 2D"],
+            ["2d", "2D"],
             ["split", "2D + 3D"],
             ["3d", "3D"],
           ] as const
         ).map(([m, label]) => (
-          <button key={m} className={mode === m ? "active" : ""} onClick={() => setMode(m)}>
+          <button key={m} className={`${mode === m ? "active" : ""} mode-${m}`} onClick={() => setMode(m)}>
+            {m === "2d" && <span className="tab-long">Rzut </span>}
             {label}
           </button>
         ))}
@@ -200,6 +257,9 @@ function TopBar({
       </button>
       <button onClick={redo} disabled={!canRedo} title="Ponów (Ctrl+Y)">
         ↷
+      </button>
+      <button className={`drawer-toggle ${drawer === "side" ? "active" : ""}`} onClick={() => toggle("side")} title="Właściwości zaznaczenia">
+        <span className="drawer-label">Właściwości</span> ⓘ
       </button>
     </header>
   );
@@ -236,7 +296,11 @@ function ToolMatrix({ items, onTip }: { items: MatrixItem[]; onTip: (t: Tip | nu
             className={`ibtn ${it.active ? "active" : ""} ${off ? "off" : ""}`}
             aria-label={it.label}
             aria-disabled={off}
-            onClick={() => !off && it.run()}
+            onClick={() => {
+              if (!off) return it.run();
+              // No hover on touch screens: say what to select instead.
+              useEditor.getState().setNotice({ kind: "info", text: `${it.label}: ${it.hint}` });
+            }}
             onMouseEnter={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               onTip({ item: it, x: r.right + 8, y: r.top });
@@ -244,6 +308,7 @@ function ToolMatrix({ items, onTip }: { items: MatrixItem[]; onTip: (t: Tip | nu
             onMouseLeave={() => onTip(null)}
           >
             <Icon name={it.icon} />
+            <span className="ibtn-label">{it.label}</span>
             {it.kbd && <kbd>{it.kbd}</kbd>}
           </button>
         );
@@ -268,7 +333,19 @@ function TipBox({ tip }: { tip: Tip | null }) {
   );
 }
 
-function RoomToolbar() {
+/** Header of a drawer on small screens. */
+function DrawerHead({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <div className="drawer-head">
+      <b>{title}</b>
+      <button className="icon" onClick={onClose} aria-label="Zamknij">
+        ✕
+      </button>
+    </div>
+  );
+}
+
+function RoomToolbar({ onClose }: { onClose: () => void }) {
   const tool = useEditor((s) => s.tool);
   const mode = useEditor((s) => s.mode);
   const sketch = useEditor((s) => s.sketch);
@@ -312,6 +389,7 @@ function RoomToolbar() {
   ];
   return (
     <nav className="toolbar">
+      <DrawerHead title="Narzędzia" onClose={onClose} />
       <div className="segmented mode-switch" title="Tryb prosty ukrywa narzędzia CAD">
         <button className={mode === "simple" ? "active" : ""} onClick={() => st.setMode("simple")}>
           Prosty
@@ -332,9 +410,10 @@ function RoomToolbar() {
   );
 }
 
-function FurnitureToolbar() {
+function FurnitureToolbar({ onClose }: { onClose: () => void }) {
   return (
     <nav className="toolbar wide">
+      <DrawerHead title="Biblioteka mebli" onClose={onClose} />
       <FurnitureLibrary />
     </nav>
   );
@@ -503,7 +582,7 @@ function Properties({ tab }: { tab: Tab }) {
   return tab === "room" ? <RoomProperties /> : <KitchenProperties />;
 }
 
-function SidePanel({ tab }: { tab: Tab }) {
+function SidePanel({ tab, onClose }: { tab: Tab; onClose: () => void }) {
   const sketch = useEditor((s) => s.sketch);
   const selection = useEditor((s) => s.selection);
   const conflicting = useEditor((s) => s.conflicting);
@@ -512,6 +591,7 @@ function SidePanel({ tab }: { tab: Tab }) {
   if (tab === "furniture")
     return (
       <aside className="side">
+        <DrawerHead title="Właściwości" onClose={onClose} />
         <Properties tab={tab} />
         <h4>Jak dodać mebel</h4>
         <ul className="help small">
@@ -524,6 +604,7 @@ function SidePanel({ tab }: { tab: Tab }) {
   if (mode === "simple")
     return (
       <aside className="side">
+        <DrawerHead title="Właściwości" onClose={onClose} />
         <Properties tab={tab} />
         <h4>Jak zacząć</h4>
         <ul className="help small">
@@ -536,6 +617,7 @@ function SidePanel({ tab }: { tab: Tab }) {
     );
   return (
     <aside className="side">
+      <DrawerHead title="Właściwości" onClose={onClose} />
       <DofBadge />
       <Properties tab={tab} />
 

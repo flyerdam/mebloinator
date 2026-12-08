@@ -32,7 +32,7 @@ import { openingPoints } from "../model/openings";
 import { useRoomGeometry } from "../model/useRoomGeometry";
 import type { OpeningGeometry } from "../model/walls";
 import { EMPTY_SELECTION, type Selection } from "../sketch/actions";
-import { add, cross, dist, dot, mid, norm, perp, pointSegmentDistance, scale, sub, type Vec } from "../sketch/geometry";
+import { add, cross, dist, dot, mid, norm, perp, pointInPolygon, pointSegmentDistance, scale, sub, type Vec } from "../sketch/geometry";
 import { useEditor } from "../sketch/store";
 import { constraintRefs, isDimensional, newId, type Constraint, type Id, type Sketch } from "../sketch/types";
 import { layoutOverlay, toScreen, toWorld, type View } from "./overlay";
@@ -52,7 +52,10 @@ type Hit = { kind: "point" | "line" | "constraint" | "opening" | "cabinet"; id: 
 
 type Gesture =
   | { kind: "pan"; start: Vec; view: View }
-  | { kind: "press"; start: Vec; hit: Hit; shift: boolean }
+  | { kind: "pinch"; mid: Vec; d: number; view: View }
+  /** A finger touched down with a placing tool: it acts on lift, unless a second finger turns it into a pinch. */
+  | { kind: "tap"; start: Vec; shift: boolean }
+  | { kind: "press"; start: Vec; hit: Hit; shift: boolean; touch?: boolean }
   | { kind: "drag"; anchor: Vec; points: { id: Id; x: number; y: number }[] }
   | { kind: "opening"; id: Id; grab: number }
   | { kind: "cabinet"; id: Id; grab: Vec; angle: number }
@@ -73,18 +76,10 @@ interface Target {
 /** Wall tool state: the chain's last corner (existing point or a pending target). */
 type Chain = { from: Target } | null;
 
-const SNAP_PX = 10;
+/** Fingers are less precise than a mouse: bigger hit and snap areas on touch screens. */
+const COARSE = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+const SNAP_PX = COARSE ? 18 : 10;
 const AXIS_SNAP_DEG = 4;
-
-function pointInPolygon(p: Vec, poly: Vec[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
-}
 
 /** Distance along a line from its start, and the line's length and direction. */
 function along(s: Sketch, lineId: Id, w: Vec) {
@@ -155,7 +150,7 @@ export function SketchCanvas() {
 
   const room = useRoomGeometry();
   const cabinets = useMemo(() => {
-    const order: Record<Cabinet["kind"], number> = { slats: 0, base: 0, free: 0, sofa: 0, table: 0, cooker: 0, tall: 1, fridge: 1, cattree: 1, wall: 2, hood: 2, coffee: 3 };
+    const order: Record<Cabinet["kind"], number> = { slats: 0, base: 0, free: 0, sofa: 0, table: 0, bed: 0, desk: 0, cooker: 0, tall: 1, fridge: 1, cattree: 1, wall: 2, hood: 2, tv: 3, coffee: 3, microwave: 3 };
     return Object.values(furniture.cabinets).sort((a, b) => order[a.kind] - order[b.kind]);
   }, [furniture]);
   const poses = useMemo(() => new Map(cabinets.map((c) => [c.id, cabinetPose(c, sketch, room)])), [cabinets, sketch, room]);
@@ -471,9 +466,46 @@ export function SketchCanvas() {
     return { ...selection, [key]: list.includes(hit.id) ? list.filter((x) => x !== hit.id) : [...list, hit.id] };
   };
 
+  /** Fingers on the plan, for pinch zoom. */
+  const touches = useRef(new Map<number, Vec>());
+
+  /** Ends whatever the first finger was doing when a second one lands. */
+  const abortGesture = () => {
+    const g = gesture.current;
+    const st = useEditor.getState();
+    if (g?.kind === "drag" || g?.kind === "opening" || g?.kind === "dimLabel") st.endDrag();
+    if (g?.kind === "cabinet") st.endFurnitureDrag();
+    if (g?.kind === "box") setBox(null);
+    gesture.current = null;
+  };
+
+  const pinchFrom = (): Extract<Gesture, { kind: "pinch" }> => {
+    const [a, b] = [...touches.current.values()];
+    return { kind: "pinch", mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d: Math.max(10, dist(a, b)), view };
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     const sp = local(e);
-    (e.target as Element).setPointerCapture?.(e.pointerId);
+    try {
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+    } catch {
+      // The pointer may already be gone (fast taps); capture is only a nicety.
+    }
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, sp);
+      if (touches.current.size >= 2) {
+        abortGesture();
+        gesture.current = pinchFrom();
+        return;
+      }
+      setCursor(toWorld(view, sp));
+      if (tool !== "select") {
+        gesture.current = { kind: "tap", start: sp, shift: false };
+        return;
+      }
+      gesture.current = { kind: "press", start: sp, hit: hitTest(sp), shift: false, touch: true };
+      return;
+    }
     if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceDown.current)) {
       gesture.current = { kind: "pan", start: sp, view };
       return;
@@ -546,8 +578,18 @@ export function SketchCanvas() {
 
   const onPointerMove = (e: React.PointerEvent) => {
     const sp = local(e);
-    setCursor(toWorld(view, sp));
+    if (e.pointerType === "touch" && touches.current.has(e.pointerId)) touches.current.set(e.pointerId, sp);
     const g = gesture.current;
+    if (g?.kind === "pinch") {
+      if (touches.current.size < 2) return;
+      const now = pinchFrom();
+      const zoom = Math.min(5, Math.max(0.005, (g.view.zoom * now.d) / g.d));
+      const w = toWorld(g.view, g.mid);
+      setView({ ...g.view, zoom, cx: w.x - (now.mid.x - g.view.w / 2) / zoom, cy: w.y + (now.mid.y - g.view.h / 2) / zoom });
+      return;
+    }
+    setCursor(toWorld(view, sp));
+    if (g?.kind === "tap") return;
     if (!g) {
       setHover(tool === "select" ? hitTest(sp) : null);
       return;
@@ -558,7 +600,10 @@ export function SketchCanvas() {
         setView({ ...g.view, cx: g.view.cx - (sp.x - g.start.x) / g.view.zoom, cy: g.view.cy + (sp.y - g.start.y) / g.view.zoom });
         return;
       case "press":
-        if (dist(sp, g.start) >= 4) startDrag(g);
+        if (dist(sp, g.start) < (g.touch ? 8 : 4)) return;
+        // A finger dragged over empty space moves the view (no selection box on touch).
+        if (g.touch && !g.hit) gesture.current = { kind: "pan", start: g.start, view };
+        else startDrag(g);
         return;
       case "drag": {
         const w = toWorld(view, sp);
@@ -607,10 +652,23 @@ export function SketchCanvas() {
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch") touches.current.delete(e.pointerId);
     const g = gesture.current;
+    if (g?.kind === "pinch") {
+      // Lifting one of two fingers ends the pinch; the other one must lift too before anything else.
+      if (!touches.current.size) gesture.current = null;
+      return;
+    }
     gesture.current = null;
     const st = useEditor.getState();
     if (!g) return;
+    if (g.kind === "tap") {
+      const sp = local(e);
+      if (tool === "wall") placeWall(wallTarget(sp));
+      else if (tool === "door" || tool === "window") placeOpening(sp);
+      else if (tool === "cabinet") placeCabinet(sp, false);
+      return;
+    }
     if (g.kind === "press") {
       setGapEdit(null);
       // Clicking an already selected cabinet again picks the one below/above it (base vs wall).
@@ -832,6 +890,10 @@ export function SketchCanvas() {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={(e) => {
+        touches.current.delete(e.pointerId);
+        if (!touches.current.size) abortGesture();
+      }}
       onPointerLeave={() => setCursor(null)}
       onDoubleClick={onDoubleClick}
       onWheel={onWheel}
@@ -1084,7 +1146,7 @@ function ItemPlan({ c, pose, view, selected, hovered }: { c: Cabinet; pose: Pose
     p.finish === "clear" ? "#dbeafe" : p.finish === "glass" ? "#1f2937" : p.finish === "mark" ? "#9ca3af" : p.finish === "iron" ? "#26272a" : materialDef(p.finish ?? c.item?.finish).base;
   return (
     <g>
-      <path d={footprint(c, pose).map((p, i) => { const q = toScreen(view, p); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join("") + "Z"} fill={selected ? "rgba(253,230,138,0.35)" : "rgba(255,255,255,0.25)"} stroke={stroke} strokeWidth={selected ? 2 : 0.8} strokeDasharray={c.kind === "coffee" ? "4 3" : undefined} />
+      <path d={footprint(c, pose).map((p, i) => { const q = toScreen(view, p); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join("") + "Z"} fill={selected ? "rgba(253,230,138,0.35)" : "rgba(255,255,255,0.25)"} stroke={stroke} strokeWidth={selected ? 2 : 0.8} strokeDasharray={c.kind === "coffee" || c.kind === "microwave" || c.kind === "tv" ? "4 3" : undefined} />
       {parts.map((p, i) => (
         <path key={i} d={path(outline(p))} fill={colour(p)} fillOpacity={p.finish === "clear" ? 0.5 : 0.92} stroke={stroke} strokeOpacity={0.55} strokeWidth={0.6} />
       ))}

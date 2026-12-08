@@ -83,3 +83,13 @@ export function sketchCentroid(s: Sketch): Vec {
   const c = pts.reduce((acc, p) => add(acc, p), { x: 0, y: 0 });
   return scale(c, 1 / pts.length);
 }
+
+export function pointInPolygon(p: Vec, poly: Vec[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}

@@ -369,3 +369,106 @@ button.icon { padding: 2px 7px; min-width: 0; }
 .finish-switch button { padding: 2px 10px; font-size: 12px; }
 .segmented.wrap { flex-wrap: wrap; }
 .segmented.wrap button { flex: 1 1 45%; border-radius: 0; margin: 0 -1px -1px 0; }
+
+/* ---- tablets and phones ---- */
+.drawer-toggle, .menu-toggle, .drawer-head, .ibtn-label, .tab-short, .topbar .menu-name { display: none; }
+.drawer-head { align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 8px; font-size: 14px; }
+
+@media (max-width: 1100px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 46px 1fr;
+    grid-template-areas: "top" "main";
+  }
+  .drawer-toggle { display: inline-flex; align-items: center; gap: 6px; }
+  .drawer-head { display: flex; }
+  .toolbar, .side {
+    position: fixed;
+    top: 46px;
+    bottom: 0;
+    z-index: 30;
+    width: min(330px, 88vw);
+    transition: transform 0.2s ease;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
+  }
+  .toolbar { left: 0; transform: translateX(-105%); }
+  .toolbar.wide { width: min(330px, 88vw); }
+  .side { right: 0; transform: translateX(105%); }
+  .app.show-tools .toolbar, .app.show-side .side { transform: none; }
+  .topbar { gap: 8px; padding: 0 8px; }
+  .tabs { margin-left: 0; }
+  .tabs button { padding: 0 10px; }
+  .tab-sub { display: none; }
+  .project-name { width: 120px; }
+  .brand { display: none; }
+  .notice { max-width: calc(100% - 24px); }
+  .topbar .file-menu {
+    display: none;
+    position: fixed;
+    top: 50px;
+    right: 8px;
+    width: 260px;
+    z-index: 40;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+  }
+  .app.show-menu .topbar .file-menu { display: flex; }
+  .file-menu button, .file-menu select { padding: 10px; text-align: left; }
+  .menu-toggle { display: inline-block; }
+}
+
+@media (max-width: 900px) {
+  .drawer-label, .tab-long { display: none; }
+  .tab-short { display: inline; }
+}
+
+/* Touch screens: bigger targets, and labels under the tool icons since there is no hover. */
+@media (pointer: coarse) {
+  button { min-height: 34px; }
+  .swatch { width: 32px; height: 32px; min-height: 0; }
+  .toolbar .ibtn { height: 58px; align-content: center; gap: 2px; }
+  .toolbar .ibtn .ibtn-label { display: block; font-size: 10px; line-height: 1.1; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .tool-matrix { grid-template-columns: repeat(3, 1fr); }
+  .toolbar .ibtn kbd { display: none; }
+  .field input { padding: 7px 6px; font-size: 15px; }
+  .section-head select, select { min-height: 34px; }
+  .canvas-info { font-size: 11px; }
+}
+
+@media (max-width: 700px) {
+  .topbar { gap: 6px; padding: 0 6px; }
+  .brand, .project-name, .drawer-label, .tab-long { display: none; }
+  .tab-short { display: inline; }
+  .tabs button { padding: 0 8px; }
+  .mode-split { display: none; }
+  .topbar .file-menu { left: 8px; width: auto; }
+  .topbar .file-menu .menu-name { display: block; width: 100%; border-color: #cbd5e1; padding: 8px; }
+  .segmented button { padding: 5px 8px; }
+  .topbar > button { padding: 5px 8px; }
+  /* Properties come up from the bottom, leaving the plan visible above. */
+  .side {
+    top: auto;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 58vh;
+    border-left: none;
+    border-top: 1px solid #e2e8f0;
+    border-radius: 14px 14px 0 0;
+    transform: translateY(105%);
+  }
+  .toolbar, .toolbar.wide { width: min(360px, 92vw); }
+  .views-split { grid-template-rows: 1fr 1fr; }
+  .view3d-tools { top: 6px; right: 6px; }
+  .view3d-tools button { padding: 4px 7px; font-size: 12px; }
+  .modal { max-height: calc(100vh - 16px); }
+  .modal.wizard { width: calc(100vw - 12px); }
+  .wizard-body { padding: 12px; }
+  .modal header, .modal footer { padding: 10px 12px; }
+  .steps { overflow-x: auto; }
+}

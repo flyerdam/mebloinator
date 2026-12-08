@@ -9,6 +9,7 @@ import {
   DISHWASHER,
   hasDishwasher,
   isAppliance,
+  isBuiltIn,
   isItem,
   isTurnable,
   cabinetParts,
@@ -43,7 +44,8 @@ import {
 } from "../model/cabinets";
 import { lineLength } from "../sketch/geometry";
 import { useEditor } from "../sketch/store";
-import { COFFEE_FINISHES, FABRICS, LEG_FINISHES, PLUSH, TABLE_TOPS } from "../model/materials";
+import { BED_FRAMES, BEDDING, COFFEE_FINISHES, DESK_TOPS, FABRICS, LEG_FINISHES, PLUSH, TABLE_TOPS, TV_FINISHES } from "../model/materials";
+import { bedFrame, bedMattress, tvInches, tvWidth } from "../model/items";
 import { APPLIANCE_FINISHES, SLAT_FINISHES, SINK_FINISHES, CUSTOM_COLOR_SLOTS, materialDef, SLOT_CHOICES, SLOT_LABELS, type MaterialSlot } from "../model/materials";
 import { MaterialPicker } from "./MaterialPicker";
 import { NumberField } from "./NumberField";
@@ -55,7 +57,10 @@ const GROUPS: { group: CabinetTemplate["group"]; label: string }[] = [
   { group: "AGD", label: "AGD i okapy" },
   { group: "Ekspresy", label: "Ekspresy do kawy" },
   { group: "Salon", label: "Szafki RTV i witryny" },
+  { group: "RTV", label: "Telewizory" },
   { group: "Wypoczynek", label: "Kanapy, narożniki, stoliki" },
+  { group: "Sypialnia", label: "Łóżka" },
+  { group: "Biuro", label: "Biurka" },
   { group: "Lamele", label: "Ścianki z lamel" },
   { group: "Drapaki", label: "Drapaki dla kota" },
 ];
@@ -135,7 +140,7 @@ export function FurnitureLibrary() {
   );
 }
 
-const FRONT_FILL: Record<SectionType, string> = { door: "#f8fafc", drawer: "#f8fafc", flap: "#f8fafc", open: "none", oven: "#1f2937", dishwasher: "#f8fafc" };
+const FRONT_FILL: Record<SectionType, string> = { door: "#f8fafc", drawer: "#f8fafc", flap: "#f8fafc", open: "none", oven: "#1f2937", microwave: "#1f2937", dishwasher: "#f8fafc" };
 
 /** Front elevation of a cabinet: carcass, plinth, worktop, fronts with opening marks and handles. */
 export function FrontPreview({
@@ -173,7 +178,7 @@ export function FrontPreview({
   const Y = (z: number) => height - pad - (z - zBottom) * scale;
   const fronts = elevation.rects;
   const frontColor = materialDef(cab.frontMaterial ?? k.materials.front).base;
-  const fill = (t: SectionType) => (t === "open" ? "none" : t === "oven" ? FRONT_FILL.oven : frontColor);
+  const fill = (t: SectionType) => (t === "open" ? "none" : isBuiltIn(t) ? FRONT_FILL.oven : frontColor);
   const dark = (hex: string) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16) < 300;
   const heights = sectionHeights(cab.sections, h);
   const bands: { i: number; z: number; h: number }[] = [];
@@ -236,6 +241,11 @@ export function FrontPreview({
           const hx = f.handle === "left" ? x0 + 4 : x1 - 4;
           const hy = cab.kind === "wall" ? y1 - 4 - vl : cab.kind === "base" ? y0 + 4 : (y0 + y1) / 2 - vl / 2;
           marks.push(<line key="h" x1={hx} x2={hx} y1={hy} y2={hy + vl} stroke={dark(frontColor) ? "#d1d5db" : "#334155"} strokeWidth={1.6} strokeLinecap="round" />);
+        }
+        if (f.type === "microwave") {
+          const cw = Math.min(140 * scale, (x1 - x0) * 0.28);
+          marks.push(<rect key="g" x={x0 + 4} y={y0 + 4} width={Math.max(0, x1 - x0 - cw - 8)} height={Math.max(0, y1 - y0 - 8)} fill="#374151" rx={2} />);
+          marks.push(<rect key="p" x={x1 - cw} y={y0 + 2} width={Math.max(0, cw - 2)} height={Math.max(0, y1 - y0 - 4)} fill="#9ca3af" />);
         }
         if (f.type === "oven" && !compact)
           marks.push(<rect key="g" x={x0 + 6} y={y0 + 14} width={Math.max(0, x1 - x0 - 12)} height={Math.max(0, y1 - y0 - 22)} fill="#374151" rx={2} />);
@@ -440,7 +450,7 @@ export function CabinetProperties({ id }: { id: string }) {
       c.width = Math.max(c.width, c.depth + 300);
       c.width2 = Math.max(c.width2, c.depth + 300);
       // Drawers and ovens do not turn corners.
-      c.sections = c.sections.map((sec) => (sec.type === "drawer" || sec.type === "oven" ? { type: "door", doors: 1, hinge: "left", shelves: 1, height: sec.height } : sec));
+      c.sections = c.sections.map((sec) => (sec.type === "drawer" || isBuiltIn(sec.type) ? { type: "door", doors: 1, hinge: "left", shelves: 1, height: sec.height } : sec));
     });
 
   const setKind = (kind: "base" | "wall" | "tall") =>
@@ -768,11 +778,13 @@ function SectionRow({
 }) {
   const types: SectionType[] = corner
     ? ["door", "open"]
-    : kind === "wall" || kind === "free"
+    : kind === "free"
       ? ["door", "flap", "drawer", "open"]
-      : kind === "base"
-        ? ["door", "drawer", "open", "oven", "flap", "dishwasher"]
-        : ["door", "drawer", "open", "oven", "flap"];
+      : kind === "wall"
+        ? ["door", "flap", "drawer", "open", "microwave"]
+        : kind === "base"
+          ? ["door", "drawer", "open", "oven", "microwave", "flap", "dishwasher"]
+          : ["door", "drawer", "open", "oven", "microwave", "flap"];
   const auto = s.height === undefined;
   return (
     <div className={`section-row ${selected ? "sel" : ""}`} onPointerDown={onSelect}>
@@ -782,11 +794,12 @@ function SectionRow({
           onChange={(e) => {
             const type = e.target.value as SectionType;
             const next: FrontSection = { type, height: s.height };
-            if (s.columns && type !== "oven" && type !== "dishwasher") next.columns = s.columns;
+            if (s.columns && !isBuiltIn(type) && type !== "dishwasher") next.columns = s.columns;
             if (s.glass && (type === "door" || type === "flap")) next.glass = true;
             if (type === "door") Object.assign(next, { doors: 1, hinge: "left", shelves: 1 });
             if (type === "open" || type === "flap") next.shelves = s.shelves ?? (type === "open" ? 1 : 0);
             if (type === "oven") next.height = 595;
+            if (type === "microwave") next.height = 390;
             if (type === "dishwasher") delete next.height;
             onChange(next);
           }}
@@ -845,7 +858,7 @@ function SectionRow({
         {(s.type === "door" || s.type === "open" || s.type === "flap") && (
           <NumberField label="Półki" value={s.shelves ?? 0} min={0} onCommit={(v) => onChange({ ...s, shelves: Math.min(10, Math.round(v)) })} />
         )}
-        {!corner && s.type !== "oven" && s.type !== "dishwasher" && (
+        {!corner && !isBuiltIn(s.type) && s.type !== "dishwasher" && (
           <NumberField
             label="Obok siebie"
             value={sectionColumns(s)}
@@ -1020,6 +1033,9 @@ const STYLE_PRESETS: Partial<Record<string, Pick<Cabinet, "width" | "depth" | "h
   "coffee:espresso": { width: 330, depth: 420, height: 410 },
   "coffee:capsule": { width: 140, depth: 330, height: 260 },
   "coffee:drip": { width: 220, depth: 260, height: 360 },
+  "desk:frame": { width: 1400, depth: 700, height: 750 },
+  "desk:pedestal": { width: 1600, depth: 800, height: 750 },
+  "desk:legs": { width: 1200, depth: 600, height: 760 },
 };
 
 const ITEM_MATERIALS: Record<ItemKind, { main: string; mainChoices: string[]; accent: string; accentChoices: string[] }> = {
@@ -1027,7 +1043,17 @@ const ITEM_MATERIALS: Record<ItemKind, { main: string; mainChoices: string[]; ac
   table: { main: "Blat", mainChoices: TABLE_TOPS, accent: "Nogi / stelaż", accentChoices: LEG_FINISHES },
   cattree: { main: "Plusz", mainChoices: PLUSH, accent: "Zabawki", accentChoices: PLUSH },
   coffee: { main: "Obudowa", mainChoices: COFFEE_FINISHES, accent: "Elementy metalowe", accentChoices: ["steel", "aluminium", "black-metal", "brass"] },
+  tv: { main: "Obudowa", mainChoices: TV_FINISHES, accent: "Stopa / nóżki", accentChoices: ["black-metal", "steel", "aluminium", "brass", "white-matt"] },
+  bed: { main: "Rama i wezgłowie", mainChoices: BED_FRAMES, accent: "Kołdra", accentChoices: BEDDING },
+  desk: { main: "Blat", mainChoices: DESK_TOPS, accent: "Nogi / stelaż", accentChoices: [...LEG_FINISHES, "oak-white", "graphite"] },
+  microwave: { main: "Obudowa", mainChoices: COFFEE_FINISHES, accent: "Uchwyt i pokrętła", accentChoices: ["steel", "aluminium", "black-metal", "brass"] },
 };
+
+/** Things that stand on a worktop, cabinet or table rather than on the floor. */
+const onTop = (c: Cabinet) => c.kind === "coffee" || c.kind === "microwave" || (c.kind === "tv" && c.item?.style !== "wall");
+
+const BED_SIZES = [900, 1200, 1400, 1600, 1800, 2000];
+const TV_SIZES = [32, 43, 50, 55, 65, 75, 85];
 
 /** Sofa, coffee table, cat tree or coffee machine: size, style, materials. */
 function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
@@ -1044,7 +1070,7 @@ function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
   return (
     <div className="props cabinet-props">
       <h4>
-        {KIND_LABELS[cab.kind]} <span className="muted">· {cab.kind === "coffee" ? "na blacie" : corner ? "narożnik" : "wolnostojący"}</span>
+        {KIND_LABELS[cab.kind]} <span className="muted">· {onTop(cab) ? "stoi na meblu" : cab.kind === "tv" ? "na ścianie" : corner ? "narożnik" : "wolnostojący"}</span>
       </h4>
       <label className="field name-field">
         <span>Nazwa</span>
@@ -1064,7 +1090,19 @@ function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
                 c.item = { ...it, ...(c.item ?? {}), style: key };
                 const preset = STYLE_PRESETS[`${c.kind}:${key}`];
                 if (preset) Object.assign(c, preset, key === "extreme" ? { height: roomHeight } : {});
-                if (c.kind === "table" && key !== "rect" && key !== "nest") c.depth = c.width;
+                if (c.kind === "table" && key === "round") c.depth = c.width;
+                if (c.kind === "bed") {
+                  // Keep the mattress size when the frame changes.
+                  const m = bedMattress(cab);
+                  const f = bedFrame(key);
+                  c.width = m.width + 2 * f.side;
+                  c.depth = m.length + f.head + f.foot;
+                }
+                if (c.kind === "tv" && (key === "wall") !== (it.style === "wall")) {
+                  const lift = key === "stand" ? 90 : 70;
+                  if (key === "wall") Object.assign(c, { depth: 55, height: c.height - (it.style === "stand" ? 90 : 70), elevation: 900 });
+                  else Object.assign(c, { depth: 250, height: c.height + lift, elevation: 600 });
+                }
               })
             }
           >
@@ -1092,7 +1130,50 @@ function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
           </button>
         </div>
       )}
-      <NumberField label={corner ? "Długość (oparcie)" : "Szerokość"} unit="mm" value={cab.width} min={100} onCommit={(v) => update((c) => void (c.width = v))} />
+      {cab.kind === "tv" && (
+        <>
+          <div className="field-label">Przekątna ekranu · teraz ok. {tvInches(cab.width)}″</div>
+          <div className="segmented wide wrap">
+            {TV_SIZES.map((n) => (
+              <button
+                key={n}
+                className={tvInches(cab.width) === n ? "active" : ""}
+                onClick={() =>
+                  update((c) => {
+                    const panel = Math.round(tvWidth(n) * 0.5625 + 15);
+                    c.height = panel + (it.style === "wall" ? 0 : it.style === "stand" ? 90 : 70);
+                    c.width = tvWidth(n);
+                  })
+                }
+              >
+                {n}″
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {cab.kind === "bed" && (
+        <>
+          <div className="field-label">
+            Materac · {bedMattress(cab).width}×{bedMattress(cab).length} mm
+          </div>
+          <div className="segmented wide wrap">
+            {BED_SIZES.map((n) => (
+              <button key={n} className={bedMattress(cab).width === n ? "active" : ""} onClick={() => update((c) => void (c.width = n + 2 * bedFrame(it.style).side))}>
+                {n / 10}
+              </button>
+            ))}
+          </div>
+          <div className="segmented wide">
+            {[2000, 2100, 2200].map((n) => (
+              <button key={n} className={bedMattress(cab).length === n ? "active" : ""} onClick={() => update((c) => void (c.depth = n + bedFrame(it.style).head + bedFrame(it.style).foot))}>
+                dł. {n / 10}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <NumberField label={corner ? "Długość (oparcie)" : cab.kind === "bed" ? "Szerokość z ramą" : "Szerokość"} unit="mm" value={cab.width} min={100} onCommit={(v) => update((c) => void (c.width = v))} />
       {corner && (
         <>
           <NumberField label="Drugie ramię" unit="mm" value={cab.width2 ?? cab.width} min={100} onCommit={(v) => update((c) => void (c.width2 = v))} />
@@ -1106,19 +1187,30 @@ function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
           </div>
         </>
       )}
-      <NumberField label="Głębokość" unit="mm" value={cab.depth} min={50} onCommit={(v) => update((c) => void (c.depth = v))} />
-      <NumberField label="Wysokość" unit="mm" value={cab.height} min={50} onCommit={(v) => update((c) => void (c.height = v))} />
+      <NumberField label={cab.kind === "bed" ? "Długość z ramą" : "Głębokość"} unit="mm" value={cab.depth} min={20} onCommit={(v) => update((c) => void (c.depth = v))} />
+      <NumberField
+        label={cab.kind === "bed" ? "Wezgłowie" : cab.kind === "desk" ? "Wysokość blatu" : "Wysokość"}
+        unit="mm"
+        value={cab.height}
+        min={50}
+        onCommit={(v) => update((c) => void (c.height = v))}
+      />
       {cab.kind === "cattree" && (
         <div className="button-row">
           <button onClick={() => update((c) => void (c.height = roomHeight - c.elevation))}>Do sufitu ({roomHeight} mm)</button>
         </div>
       )}
-      {cab.kind === "coffee" && (
+      {cab.kind === "tv" && it.style === "wall" && (
+        <NumberField label="Dół telewizora od podłogi" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />
+      )}
+      {onTop(cab) && (
         <>
           <NumberField label="Stoi na wysokości" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />
           <div className="button-row">
-            <button onClick={() => update((c) => void (c.elevation = k.worktopHeight))}>Na blacie ({k.worktopHeight} mm)</button>
+            {cab.kind !== "tv" && <button onClick={() => update((c) => void (c.elevation = k.worktopHeight))}>Na blacie ({k.worktopHeight} mm)</button>}
+            <button onClick={() => update((c) => void (c.elevation = 0))}>Na podłodze</button>
           </div>
+          <p className="muted small">Przesunięty na szafkę, stolik albo biurko sam staje na jego blacie.</p>
         </>
       )}
       <MaterialPicker label={mats.main} choices={mats.mainChoices} custom value={it.finish} onChange={(id) => id && setItem({ finish: id })} />

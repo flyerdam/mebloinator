@@ -3,6 +3,45 @@
 import { materialDef, type MaterialDef } from "../model/materials";
 
 const SIZE = 512;
+/** Wood needs about 1 px per mm to show real growth rings (tile ≈ 1 m). */
+const WOOD_SIZE = 1024;
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Wood figure in [0, 1] (0 = base colour, 1 = grain colour) at (s, t) of a tile, grain along t.
+ * Modelled on sliced veneer: the tile is a few strips glued side by side, each with growth rings
+ * a few mm apart (gradual earlywood, sharp latewood edge), wandering widths, cathedral arches in
+ * flat-sawn strips, short pore streaks and fine fibres. Contrast stays low, as in real timber.
+ */
+function woodFigure(s: number, t: number, seed: number): number {
+  const STRIPS = 4;
+  const strip = Math.min(STRIPS - 1, Math.floor(s * STRIPS));
+  const rnd = hash(strip, 0, seed);
+  const ls = s * STRIPS - strip; // 0..1 across the strip
+  // Rings: about 140 per metre. Good and bad years make the spacing uneven; the rings drift gently.
+  const wander = fbm(s, t, 6, 2, 3, seed + strip * 13);
+  const years = pnoise(s * 40, 0.5, 40, 1, seed + 17);
+  let phase = s * 140 + years * 6 + wander * 6 + rnd * 50;
+  if (rnd < 0.6) {
+    // Flat-sawn strip: the rings bend into arches ("cathedrals") once per tile length.
+    const c = 0.3 + 0.4 * hash(strip, 1, seed);
+    const bump = Math.exp(-(((ls - c) / 0.28) ** 2));
+    phase += bump * 16 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (t + hash(strip, 2, seed))));
+  }
+  const f = phase - Math.floor(phase);
+  // Earlywood light and porous, latewood darkening gradually and ending sharply.
+  const late = smooth(0.55, 0.94, f) * (1 - smooth(0.94, 1, f));
+  const strength = 0.45 + 0.55 * fbm(s, t, 6, 3, 2, seed + 5);
+  const pores = smooth(0.74, 0.9, pnoise(s * 700, t * 22, 700, 22, seed + 7)) * (1 - late);
+  const fibre = pnoise(s * 450, t * 5, 450, 5, seed + 3) - 0.5;
+  const broad = fbm(s, t, 3, 2, 2, seed + 11) - 0.5;
+  const k = late * 0.34 * strength + pores * 0.22 + fibre * 0.09 + broad * 0.16 + (rnd - 0.5) * 0.08;
+  return Math.max(0, Math.min(1, k + 0.06));
+}
 
 function hash(x: number, y: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
@@ -51,7 +90,8 @@ const mix = (a: [number, number, number], b: [number, number, number], t: number
 ];
 const shade = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
 
-function paint(def: MaterialDef, size: number): HTMLCanvasElement {
+function paint(def: MaterialDef): HTMLCanvasElement {
+  const size = def.pattern === "wood" ? WOOD_SIZE : SIZE;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
@@ -65,15 +105,9 @@ function paint(def: MaterialDef, size: number): HTMLCanvasElement {
       const s = x / size;
       let c: [number, number, number];
       switch (def.pattern) {
-        case "wood": {
-          // Long vertical grain: noise stretched along the board, banded into growth lines.
-          const warp = fbm(s, t, 6, 2, 3, seed);
-          const lines = 0.5 + 0.5 * Math.sin((s * 26 + warp * 5) * Math.PI * 2);
-          const fibre = pnoise(s * 180, t * 6, 180, 6, seed + 3);
-          const k = Math.pow(lines, 3) * 0.55 + fibre * 0.25 + (warp - 0.5) * 0.3;
-          c = mix(base, accent, Math.max(0, Math.min(1, k)));
+        case "wood":
+          c = mix(base, accent, woodFigure(s, t, seed));
           break;
-        }
         case "marble": {
           const turb = fbm(s, t, 3, 3, 5, seed);
           const v = Math.abs(Math.sin((s * 1 + t * 2 + turb * 3) * Math.PI * 2));
@@ -138,15 +172,16 @@ export function textureCanvas(id: string, rotated = false): HTMLCanvasElement | 
   const key = `${def.id}:${rotated}`;
   let c = canvases.get(key);
   if (!c) {
-    const src = canvases.get(`${def.id}:false`) ?? paint(def, SIZE);
+    const src = canvases.get(`${def.id}:false`) ?? paint(def);
     canvases.set(`${def.id}:false`, src);
     if (rotated) {
+      const n = src.width;
       c = document.createElement("canvas");
-      c.width = c.height = SIZE;
+      c.width = c.height = n;
       const ctx = c.getContext("2d")!;
-      ctx.translate(SIZE / 2, SIZE / 2);
+      ctx.translate(n / 2, n / 2);
       ctx.rotate(Math.PI / 2);
-      ctx.drawImage(src, -SIZE / 2, -SIZE / 2);
+      ctx.drawImage(src, -n / 2, -n / 2);
     } else c = src;
     canvases.set(key, c);
   }
@@ -165,11 +200,12 @@ export function swatchStyle(id: string): React.CSSProperties {
   }
   let url = swatches.get(def.id);
   if (!url) {
-    // A small crop shows the pattern at a readable scale.
+    // A crop of about 25 cm (wood) or half a tile shows the pattern at a readable scale.
     const src = textureCanvas(def.id)!;
+    const crop = src.width * (def.pattern === "wood" ? 0.3 : 0.5);
     const c = document.createElement("canvas");
     c.width = c.height = 64;
-    c.getContext("2d")!.drawImage(src, 0, 0, SIZE / 2, SIZE / 2, 0, 0, 64, 64);
+    c.getContext("2d")!.drawImage(src, 0, 0, crop, crop, 0, 0, 64, 64);
     url = c.toDataURL();
     swatches.set(def.id, url);
   }

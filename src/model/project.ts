@@ -1,6 +1,6 @@
 // Project document: what gets saved to a file / local storage.
 import { emptySketch, type Sketch } from "../sketch/types";
-import { DEFAULT_KITCHEN, emptyFurniture, ITEM_STYLES, type Cabinet, type FreezerLayout, type Furniture, type HobType, type HoodStyle, type KitchenSettings } from "./cabinets";
+import { DEFAULT_KITCHEN, emptyFurniture, ITEM_KINDS, ITEM_STYLES, type Cabinet, type FreezerLayout, type Furniture, type HobType, type HoodStyle, type KitchenSettings } from "./cabinets";
 import { isMaterial, type MaterialSlot } from "./materials";
 
 export interface RoomSettings {
@@ -77,12 +77,12 @@ export function parseProject(text: string): Project {
   };
 }
 
-const KINDS = ["base", "wall", "tall", "free", "fridge", "cooker", "hood", "slats", "sofa", "table", "cattree", "coffee"];
+const KINDS: string[] = ["base", "wall", "tall", "free", "fridge", "cooker", "hood", "slats", ...ITEM_KINDS];
 const HOODS = ["chimney", "island", "slim"];
 const HOBS = ["induction", "ceramic", "gas"];
 const SINKS = ["single", "drainer", "oneHalf", "double"];
 const FREEZERS = ["bottom", "top", "none", "side"];
-const SECTIONS = ["door", "drawer", "flap", "open", "oven", "dishwasher"];
+const SECTIONS = ["door", "drawer", "flap", "open", "oven", "microwave", "dishwasher"];
 
 function parseFurniture(data: unknown): Furniture {
   const out = emptyFurniture();

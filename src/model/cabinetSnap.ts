@@ -1,8 +1,8 @@
 // Where a cabinet goes when it is placed or dragged: against the nearest wall face, with its
 // edges snapping to wall ends, neighbouring cabinets and window/door jambs.
-import { add, dist, dot, norm, perp, scale, sub, type Vec } from "../sketch/geometry";
+import { add, dist, dot, norm, perp, pointInPolygon, scale, sub, type Vec } from "../sketch/geometry";
 import type { Id, Sketch } from "../sketch/types";
-import { wallSnapStops, type Cabinet, type Placement, type WallAttachment } from "./cabinets";
+import { cabinetPose, cabinetTop, footprint, frontExtra, toPlan, wallSnapStops, type Cabinet, type KitchenSettings, type Placement, type WallAttachment } from "./cabinets";
 import type { RoomGeometry } from "./walls";
 
 export interface CabinetTarget {
@@ -137,4 +137,26 @@ function butt(q: TargetQuery, u: Vec, f: Vec, placeAt: (c: Vec) => Placement): C
     snapped = true;
   }
   return { place: placeAt(center), snapped };
+}
+
+/** Things that stand on other furniture: coffee machines, microwaves, TVs on a stand or feet. */
+export const sitsOnTop = (c: Cabinet) => c.kind === "coffee" || c.kind === "microwave" || (c.kind === "tv" && c.item?.style !== "wall");
+
+/** Kinds with a flat top something can stand on (wall and tall units are out of reach). */
+const SURFACES = new Set<Cabinet["kind"]>(["base", "free", "fridge", "table", "desk"]);
+
+/**
+ * Top of the furniture under the centre of `c`, mm above the floor, or null when nothing is there.
+ * With several (a base unit under a table…) the one nearest the current elevation wins.
+ */
+export function surfaceBelow(c: Cabinet, cabinets: Cabinet[], sketch: Sketch, room: RoomGeometry, k: KitchenSettings): number | null {
+  const centre = toPlan(cabinetPose(c, sketch, room), c.width / 2, c.depth / 2);
+  let best: number | null = null;
+  for (const o of cabinets) {
+    if (o.id === c.id || !SURFACES.has(o.kind)) continue;
+    if (!pointInPolygon(centre, footprint(o, cabinetPose(o, sketch, room), frontExtra(o, k)))) continue;
+    const top = o.kind === "base" || o.kind === "free" ? cabinetTop(o, k) : o.elevation + o.height;
+    if (best === null || Math.abs(top - c.elevation) < Math.abs(best - c.elevation)) best = top;
+  }
+  return best;
 }

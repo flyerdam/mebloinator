@@ -1,8 +1,9 @@
-// Furniture that is not a cabinet: sofas (also corner sofas), coffee tables, cat trees and coffee
-// machines. Each is a few numbers (width, depth, height, style, two materials) turned into parts,
+// Furniture that is not a cabinet: sofas (also corner sofas), coffee tables, cat trees, coffee
+// machines, TVs, beds, desks and microwaves. Each is a few numbers (width, depth, height, style, two materials) turned into parts,
 // in cabinet-local coordinates: x along the width, y from the back (0) to the front, z up.
 import type { Vec } from "../sketch/geometry";
 import type { Cabinet, CabinetTemplate, KitchenSettings } from "./cabinets";
+import { materialDef } from "./materials";
 import { circle, ellipse, PartList, roundRect, type Part } from "./parts";
 
 const rr = (x0: number, y0: number, x1: number, y1: number, rad: number) => roundRect({ x0, y0, x1, y1 }, rad);
@@ -17,6 +18,14 @@ export function itemParts(cab: Cabinet): Part[] {
       return catTreeParts(cab);
     case "coffee":
       return coffeeParts(cab);
+    case "tv":
+      return tvParts(cab);
+    case "bed":
+      return bedParts(cab);
+    case "desk":
+      return deskParts(cab);
+    case "microwave":
+      return microwaveParts(cab);
     default:
       return [];
   }
@@ -33,6 +42,14 @@ export function itemIssues(cab: Cabinet): string[] {
   }
   if (cab.kind === "cattree" && cab.item?.style === "extreme" && cab.height < 1600) out.push("Drapak ekstremalny potrzebuje co najmniej 1600 mm wysokości.");
   if (cab.kind === "coffee" && cab.elevation < 300) out.push("Ekspres stoi na podłodze – ustaw wysokość na blat.");
+  if (cab.kind === "microwave" && cab.elevation < 300) out.push("Mikrofala stoi na podłodze – ustaw wysokość na blat.");
+  if (cab.kind === "bed") {
+    const m = bedMattress(cab);
+    if (m.width < 700 || m.length < 1800) out.push(`Materac ${m.width}×${m.length} mm jest za mały (min. 700 × 1800 mm).`);
+    if (cab.height < 300) out.push("Wezgłowie jest niższe niż materac.");
+  }
+  if (cab.kind === "desk" && (cab.height < 600 || cab.height > 1250)) out.push("Blat biurka zwykle jest na wysokości 720–760 mm (stojące do 1250 mm).");
+  if (cab.kind === "tv" && cab.item?.style !== "wall" && cab.depth < 150) out.push("Telewizor na stopie potrzebuje co najmniej 150 mm głębokości.");
   return out;
 }
 
@@ -157,6 +174,19 @@ function tableParts(cab: Cabinet): Part[] {
     L.poly("Podstawa", "item", ellipse(W / 2, D / 2, W * 0.3, D * 0.3), z0, 15, frame);
     return L.parts;
   }
+  if (style === "oval") {
+    // Oval (or round, when width = depth) top on four splayed legs, with a lower shelf.
+    const glassTop = materialDef(top).opacity !== undefined;
+    L.poly("Blat", "item", ellipse(W / 2, D / 2, W / 2, D / 2, 48), z0 + H - tt, glassTop ? 12 : tt, top);
+    if (glassTop)
+      L.poly("Rama blatu", "item", ellipse(W / 2, D / 2, W / 2 - 20, D / 2 - 20, 48), z0 + H - tt - 20, 20, frame, [ellipse(W / 2, D / 2, W / 2 - 45, D / 2 - 45, 48)]);
+    for (const a of [0.25, 0.75, 1.25, 1.75]) {
+      const ang = a * Math.PI;
+      L.cyl("Noga", "item", W / 2 + Math.cos(ang) * W * 0.36, D / 2 + Math.sin(ang) * D * 0.36, 18, z0, H - tt, frame, 14);
+    }
+    L.poly("Półka", "item", ellipse(W / 2, D / 2, W * 0.4, D * 0.4, 40), z0 + 130, 16, glassTop ? frame : top);
+    return L.parts;
+  }
   if (style === "nest") {
     // A bigger tray table and a lower one tucked partly under it.
     const r1 = Math.min(D, W * 0.65) / 2;
@@ -173,11 +203,11 @@ function tableParts(cab: Cabinet): Part[] {
 
 function tray(L: PartList, cx: number, cy: number, r: number, z0: number, h: number, top: string, frame: string) {
   if (r < 60) return;
-  L.poly("Blat", "item", circle(cx, cy, r, 36), z0 + h - 18, 12, top);
-  L.poly("Rant", "item", circle(cx, cy, r, 36), z0 + h - 18, 30, frame, [circle(cx, cy, r - 6, 36)]);
+  L.poly("Blat", "item", circle(cx, cy, r, 36), z0 + h - 30, 12, top);
+  L.poly("Rant", "item", circle(cx, cy, r, 36), z0 + h - 30, 30, frame, [circle(cx, cy, r - 6, 36)]);
   for (let i = 0; i < 3; i++) {
     const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
-    L.cyl("Noga", "item", cx + Math.cos(a) * r * 0.82, cy + Math.sin(a) * r * 0.82, 9, z0, h - 18, frame, 10);
+    L.cyl("Noga", "item", cx + Math.cos(a) * r * 0.82, cy + Math.sin(a) * r * 0.82, 9, z0, h - 30, frame, 10);
   }
 }
 
@@ -242,7 +272,7 @@ function catTreeParts(cab: Cabinet): Part[] {
     const pw = Math.min(W * 0.85, 420);
     platform(clampX(W / 2 + W * 0.1, pw), D / 2, pw, D * 0.85, H * 0.5);
     ball(clampX(W / 2 + W * 0.1, pw) + pw / 2 - 40, D / 2, H * 0.5);
-    bed(W / 2, D / 2, Math.min(W, D), H - 80);
+    bed(W / 2, D / 2, Math.min(W, D), H - 92);
     return L.parts;
   }
 
@@ -258,7 +288,7 @@ function catTreeParts(cab: Cabinet): Part[] {
     platform(clampX(px - 120, 320), D * 0.65, 320, D * 0.6, H * 0.4);
     ball(clampX(px - 120, 320) - 120, D * 0.65, H * 0.4);
     platform(clampX(px - 60, 300), D * 0.35, 300, D * 0.6, H * 0.62);
-    bed(clampX(hw * 0.45, Math.min(W * 0.7, D)), D / 2, Math.min(W * 0.7, D), H - 90);
+    bed(clampX(hw * 0.45, Math.min(W * 0.7, D)), D / 2, Math.min(W * 0.7, D), H - 92);
     return L.parts;
   }
 
@@ -398,6 +428,223 @@ function coffeeParts(cab: Cabinet): Part[] {
   return L.parts;
 }
 
+// ---- TVs ----
+
+/** Screen diagonal in inches of a 16:9 panel width mm wide (with its thin bezel). */
+export const tvInches = (width: number) => Math.round((width - 12) / 0.8716 / 25.4);
+
+/** Panel width for a diagonal in inches. */
+export const tvWidth = (inches: number) => Math.round(inches * 25.4 * 0.8716 + 12);
+
+/**
+ * Flat TV: a thin panel with a black glass screen at the front (y = D). On the wall the depth is
+ * the panel with its mount; on a stand or feet the depth is the footprint and the panel stands in
+ * its middle. height is the whole thing, stand included.
+ */
+function tvParts(cab: Cabinet): Part[] {
+  const L = new PartList();
+  const W = cab.width;
+  const D = cab.depth;
+  const H = cab.height;
+  const z0 = cab.elevation;
+  const style = cab.item?.style ?? "wall";
+  const body = cab.item?.finish ?? "black-matt";
+  const metal = cab.item?.accent ?? "black-metal";
+  const t = Math.min(28, D);
+  const panel = (y: number, z: number, h: number) => {
+    L.box("Obudowa", "item", 0, y, z, W, t - 2, h, body);
+    L.box("Ekran", "item", 6, y + t - 2, z + (style === "wall" ? 6 : 14), W - 12, 2, h - (style === "wall" ? 12 : 20), "glass");
+    // Electronics bulge on the back.
+    if (y >= 30) L.box("Tył", "item", W * 0.2, y - Math.min(35, y), z + h * 0.15, W * 0.6, Math.min(35, y), h * 0.6, body);
+  };
+  if (style === "wall") {
+    L.box("Uchwyt ścienny", "item", W * 0.3, 0, z0 + H * 0.25, W * 0.4, Math.max(1, D - t), H * 0.5, "iron");
+    panel(D - t, z0, H);
+    return L.parts;
+  }
+  const lift = Math.min(style === "stand" ? 90 : 70, H * 0.15);
+  const y = D / 2 - t / 2 + 15;
+  panel(y, z0 + lift, H - lift);
+  if (style === "stand") {
+    L.poly("Stopa", "item", rr(W / 2 - W * 0.17, D * 0.08, W / 2 + W * 0.17, D * 0.92, 25), z0, 10, metal);
+    L.box("Kolumna", "item", W / 2 - 45, y - 25, z0 + 10, 90, 25, lift + (H - lift) * 0.3, metal);
+  } else {
+    for (const x of [W * 0.1, W * 0.9]) {
+      L.poly("Nóżka", "item", [{ x: x - 12, y: D * 0.08 }, { x: x + 12, y: D * 0.08 }, { x: x + 6, y: D * 0.92 }, { x: x - 6, y: D * 0.92 }], z0, 12, metal);
+      L.box("Nóżka – słupek", "item", x - 10, y - 4, z0 + 12, 20, t + 8, lift + 40, metal);
+    }
+  }
+  return L.parts;
+}
+
+// ---- beds ----
+
+/** Frame around the mattress, mm: sides, headboard and foot. */
+export function bedFrame(style: string): { side: number; head: number; foot: number } {
+  if (style === "low") return { side: 120, head: 30, foot: 120 };
+  if (style === "wood") return { side: 30, head: 40, foot: 30 };
+  return { side: 60, head: 100, foot: 60 };
+}
+
+/** Mattress size of a bed (width × length, mm). */
+export function bedMattress(cab: Cabinet): { width: number; length: number } {
+  const f = bedFrame(cab.item?.style ?? "upholstered");
+  return { width: Math.round(cab.width - 2 * f.side), length: Math.round(cab.depth - f.head - f.foot) };
+}
+
+/**
+ * Bed with its headboard at the back (y = 0): frame, mattress, duvet and pillows. height is the
+ * headboard's top; finish is the frame, accent the duvet.
+ */
+function bedParts(cab: Cabinet): Part[] {
+  const L = new PartList();
+  const W = cab.width;
+  const D = cab.depth;
+  const H = cab.height;
+  const z0 = cab.elevation;
+  const style = cab.item?.style ?? "upholstered";
+  const frame = cab.item?.finish ?? "fabric-grey";
+  const duvet = cab.item?.accent ?? "linen-white";
+  const { side, head, foot } = bedFrame(style);
+  const legH = style === "wood" ? 200 : style === "low" ? 0 : 60;
+  const frameH = style === "wood" ? 150 : style === "low" ? 170 : 260;
+  const mattH = 220;
+  // Upholstered and wooden frames hold the mattress a little sunk in; the low one has it on top.
+  const mz = z0 + legH + frameH - (style === "low" ? 0 : style === "wood" ? 50 : 90);
+  const mx0 = side + 3;
+  const mx1 = W - side - 3;
+  const my0 = head + 3;
+  const my1 = D - foot - 3;
+
+  if (style === "upholstered") {
+    L.poly("Wezgłowie", "item", rr(0, 0, W, head, 30), z0 + legH, H - legH, frame);
+    L.poly("Rama – dno", "item", rr(0, head - 5, W, D, 30), z0 + legH, mz - z0 - legH, frame);
+    L.poly("Rama", "item", rr(0, head - 5, W, D, 30), mz, z0 + legH + frameH - mz, frame, [rr(side, head, W - side, D - foot, 10)]);
+  } else if (style === "wood") {
+    L.box("Wezgłowie", "item", 0, 0, z0 + legH, W, head, H - legH, frame);
+    L.box("Rama", "item", 0, head, z0 + legH, side, D - head, frameH, frame);
+    L.box("Rama", "item", W - side, head, z0 + legH, side, D - head, frameH, frame);
+    L.box("Rama", "item", side, D - foot, z0 + legH, W - 2 * side, foot, frameH, frame);
+    L.box("Stelaż", "item", side, head, mz - 20, W - 2 * side, D - head - foot, 20, "beech");
+  } else {
+    L.box("Wezgłowie", "item", 0, 0, z0, W, head, H, frame);
+    L.box("Podest", "item", 0, head, z0 + 60, W, D - head, frameH - 60, frame);
+    L.box("Cokół", "item", 60, head, z0, W - 120, D - head - 80, 60, "black-matt");
+  }
+  const legXs = W > 1300 ? [40, W / 2, W - 40] : [40, W - 40];
+  if (legH > 0)
+    for (const x of legXs)
+      for (const yy of [head + 40, D - 40]) {
+        if (style === "wood") L.box("Noga", "item", x - (x < W / 2 ? 10 : x > W / 2 ? 30 : 20), yy - 20, z0, 40, 40, legH, frame);
+        else L.cyl("Nóżka", "item", x, yy, 18, z0, legH, "walnut", 12);
+      }
+
+  L.poly("Materac", "item", rr(mx0, my0, mx1, my1, 40), mz, mattH, "linen-white");
+  const top = mz + mattH;
+  // Duvet over the lower two thirds, hanging a bit over the sides, with its top folded back.
+  const dy0 = my0 + (my1 - my0) * 0.3;
+  const dx0 = Math.max(5, mx0 - 25);
+  const dx1 = Math.min(W - 5, mx1 + 25);
+  L.poly("Kołdra", "item", rr(dx0, dy0, dx1, Math.min(D - 5, my1 + 25), 50), top - mattH * 0.55, mattH * 0.55 + 45, duvet);
+  L.poly("Wywinięcie kołdry", "item", rr(dx0 + 5, dy0, dx1 - 5, dy0 + 260, 40), top + 45, 18, duvet === "linen-white" ? "linen-beige" : "linen-white");
+  const n = mx1 - mx0 >= 1150 ? 2 : 1;
+  const gap = 60;
+  const pw = (mx1 - mx0 - gap * (n + 1)) / n;
+  for (let i = 0; i < n; i++) {
+    const x = mx0 + gap + i * (pw + gap);
+    L.poly("Poduszka", "item", rr(x, my0 + 50, x + pw, my0 + 50 + Math.min(500, (my1 - my0) * 0.25), 90), top, 130, "linen-white");
+  }
+  return L.parts;
+}
+
+// ---- desks ----
+
+/** Desk: top at height, on a metal frame, a drawer pedestal or four legs. finish top, accent legs. */
+function deskParts(cab: Cabinet): Part[] {
+  const L = new PartList();
+  const W = cab.width;
+  const D = cab.depth;
+  const H = cab.height;
+  const z0 = cab.elevation;
+  const style = cab.item?.style ?? "frame";
+  const top = cab.item?.finish ?? "oak";
+  const leg = cab.item?.accent ?? "black-metal";
+  const tt = 25;
+  const under = H - tt;
+  L.poly("Blat", "item", rr(0, 0, W, D, 6), z0 + under, tt, top);
+
+  if (style === "frame") {
+    // Two closed sled frames and a back beam.
+    for (const x of [40, W - 80]) {
+      L.box("Stelaż – płoza", "item", x, 30, z0, 40, D - 60, 30, leg);
+      L.box("Stelaż – belka", "item", x, 30, z0 + under - 30, 40, D - 60, 30, leg);
+      for (const y of [30, D - 70]) L.box("Stelaż – noga", "item", x, y, z0 + 30, 40, 40, under - 60, leg);
+    }
+    L.box("Belka tylna", "item", 80, 50, z0 + under - 80, W - 160, 30, 60, leg);
+    return L.parts;
+  }
+
+  if (style === "pedestal") {
+    // Panel leg on the left, a three-drawer pedestal on the right, a modesty panel at the back.
+    const pw = Math.min(420, W * 0.4);
+    const px = W - pw - 10;
+    L.box("Noga płytowa", "item", 10, 10, z0, 25, D - 20, under, leg);
+    L.box("Blenda", "item", 35, 20, z0 + under - 380, px - 35, 18, 380, top);
+    L.box("Kontener", "item", px, 20, z0, pw, D - 60, under - 5, top);
+    const fh = (under - 5 - 30) / 3;
+    for (let i = 0; i < 3; i++) {
+      const fz = z0 + 15 + i * fh;
+      L.box("Front szuflady", "item", px + 2, D - 40, fz + 2, pw - 4, 18, fh - 4, top);
+      L.box("Uchwyt", "item", px + pw / 2 - 60, D - 22, fz + fh - 45, 120, 12, 12, "steel");
+    }
+    return L.parts;
+  }
+
+  // Classic: four square legs, an apron and a drawer in the middle.
+  const lw = 45;
+  for (const x of [15, W - 15 - lw]) for (const y of [15, D - 15 - lw]) L.box("Noga", "item", x, y, z0, lw, lw, under, leg);
+  L.box("Oskrzynia", "item", 15 + lw, 25, z0 + under - 110, W - 30 - 2 * lw, 20, 110, leg);
+  L.box("Oskrzynia", "item", 25, 15 + lw, z0 + under - 110, 20, D - 30 - 2 * lw, 110, leg);
+  L.box("Oskrzynia", "item", W - 45, 15 + lw, z0 + under - 110, 20, D - 30 - 2 * lw, 110, leg);
+  const dw = Math.min(600, W * 0.45);
+  L.box("Oskrzynia", "item", 15 + lw, D - 45, z0 + under - 110, (W - dw) / 2 - 15 - lw, 20, 110, leg);
+  L.box("Oskrzynia", "item", (W + dw) / 2, D - 45, z0 + under - 110, (W - dw) / 2 - 15 - lw, 20, 110, leg);
+  L.box("Front szuflady", "item", (W - dw) / 2 + 2, D - 45, z0 + under - 105, dw - 4, 20, 100, top);
+  L.box("Gałka", "item", W / 2 - 15, D - 25, z0 + under - 65, 30, 15, 20, "brass");
+  return L.parts;
+}
+
+// ---- microwaves ----
+
+/** Counter-top microwave: door with a window on the left, controls on the right. Stands on elevation. */
+function microwaveParts(cab: Cabinet): Part[] {
+  const L = new PartList();
+  const W = cab.width;
+  const D = cab.depth;
+  const H = cab.height;
+  const e = cab.elevation;
+  const body = cab.item?.finish ?? "black-matt";
+  const trim = cab.item?.accent ?? "steel";
+  const knobs = cab.item?.style === "knobs";
+  const foot = 10;
+  const dw = W * 0.74;
+  for (const x of [40, W - 40]) for (const y of [40, D - 50]) L.cyl("Nóżka", "item", x, y, 12, e, foot, "black-matt", 10);
+  L.box("Obudowa", "item", 0, 0, e + foot, W, D - 22, H - foot, body);
+  L.box("Drzwi", "item", 0, D - 22, e + foot, dw, 20, H - foot, "glass");
+  L.box("Okno", "item", 35, D - 2, e + foot + 35, dw - 110, 2, H - foot - 70, "graphite");
+  L.box("Uchwyt", "item", dw - 45, D - 2, e + foot + 40, 18, 2, H - foot - 80, trim);
+  L.box("Panel", "item", dw, D - 22, e + foot, W - dw, 20, H - foot, body);
+  const cx = dw + (W - dw) / 2;
+  if (knobs) {
+    for (const z of [0.68, 0.35]) L.box("Pokrętło", "item", cx - 22, D - 2, e + foot + (H - foot) * z - 22, 44, 2, 44, trim);
+  } else {
+    L.box("Wyświetlacz", "item", cx - 40, D - 2, e + foot + (H - foot) * 0.78, 80, 2, 28, "glass");
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) L.box("Przycisk", "item", cx - 36 + c * 42, D - 2, e + foot + (H - foot) * (0.58 - r * 0.14), 30, 2, 18, "mark");
+    L.box("Otwieranie drzwi", "item", cx - 36, D - 2, e + foot + 25, 72, 2, 26, trim);
+  }
+  return L.parts;
+}
+
 // ---- library ----
 
 type Make = CabinetTemplate["make"];
@@ -415,7 +662,7 @@ const sofa = (name: string, width: number, depth: number, height: number, style:
   ...(width2 ? { shape: "L" as const, width2, corner: "left" as const } : {}),
 });
 
-const table = (name: string, width: number, depth: number, height: number, style: "rect" | "round" | "nest", finish: string, accent: string): Make => () => ({
+const table = (name: string, width: number, depth: number, height: number, style: "rect" | "round" | "oval" | "nest", finish: string, accent: string): Make => () => ({
   name,
   kind: "table",
   width,
@@ -451,6 +698,32 @@ const coffee = (name: string, width: number, depth: number, height: number, styl
   item: { style, finish, accent },
 });
 
+/** Generic free-standing piece; `elevation` may depend on the kitchen (worktop). */
+const piece = (kind: Cabinet["kind"], name: string, width: number, depth: number, height: number, style: string, finish: string, accent: string, elevation: number | "worktop" = 0): Make => (k: KitchenSettings) => ({
+  name,
+  kind,
+  width,
+  depth,
+  height,
+  elevation: elevation === "worktop" ? k.worktopHeight : elevation,
+  sections: [],
+  worktop: false,
+  item: { style, finish, accent },
+});
+
+const tv = (inches: number, style: "wall" | "stand" | "feet", finish = "black-matt", accent = "black-metal") => {
+  const w = tvWidth(inches);
+  const panel = Math.round(w * 0.5625 + 15);
+  return style === "wall"
+    ? piece("tv", `Telewizor ${inches}" na ścianie`, w, 55, panel, style, finish, accent, 900)
+    : piece("tv", `Telewizor ${inches}"`, w, Math.round(Math.min(330, 200 + inches)), panel + (style === "stand" ? 90 : 70), style, finish, accent, 600);
+};
+
+const bed = (name: string, mattress: number, style: "upholstered" | "wood" | "low", height: number, finish: string, accent: string, length = 2000): Make => {
+  const f = bedFrame(style);
+  return piece("bed", name, mattress + 2 * f.side, length + f.head + f.foot, height, style, finish, accent);
+};
+
 export const ITEM_TEMPLATES: CabinetTemplate[] = [
   { id: "k-sofa3", name: "Sofa 3-osobowa", group: "Wypoczynek", make: sofa("Sofa 3-osobowa", 2200, 950, 820, "modern", "fabric-grey", "black-metal") },
   { id: "k-sofa2", name: "Sofa klasyczna", group: "Wypoczynek", make: sofa("Sofa 2-osobowa", 1750, 920, 850, "classic", "fabric-green", "walnut") },
@@ -459,11 +732,28 @@ export const ITEM_TEMPLATES: CabinetTemplate[] = [
   { id: "k-armchair", name: "Fotel", group: "Wypoczynek", make: sofa("Fotel", 880, 860, 860, "classic", "boucle", "oak") },
   { id: "t-coffee", name: "Stolik kawowy", group: "Wypoczynek", make: table("Stolik kawowy 110×60", 1100, 600, 420, "rect", "oak", "black-metal") },
   { id: "t-coffee-round", name: "Stolik okrągły", group: "Wypoczynek", make: table("Stolik okrągły 80", 800, 800, 400, "round", "marble-white", "brass") },
+  { id: "t-coffee-oval", name: "Stolik owalny", group: "Wypoczynek", make: table("Stolik owalny 120×65", 1200, 650, 400, "oval", "walnut", "black-metal") },
+  { id: "t-coffee-oval-glass", name: "Stolik owalny, szkło", group: "Wypoczynek", make: table("Stolik owalny szklany 130×70", 1300, 700, 420, "oval", "glass-clear", "brass") },
+  { id: "t-coffee-circle", name: "Stolik okrągły na nóżkach", group: "Wypoczynek", make: table("Stolik okrągły 90", 900, 900, 420, "oval", "glass-smoked", "black-metal") },
   { id: "t-coffee-nest", name: "Stoliki zestaw", group: "Wypoczynek", make: table("Stoliki kawowe zestaw", 950, 620, 450, "nest", "black-matt", "brass") },
   { id: "t-side", name: "Stolik boczny", group: "Wypoczynek", make: table("Stolik boczny 45", 450, 450, 550, "round", "walnut", "black-metal") },
   { id: "c-small", name: "Drapak mały", group: "Drapaki", make: catTree("Drapak mały", 500, 400, 900, "small", "fabric-light", "fabric-terracotta") },
   { id: "c-tower", name: "Drapak wieża", group: "Drapaki", make: catTree("Drapak wieża", 650, 500, 1500, "tower", "fabric-grey", "fabric-mustard") },
   { id: "c-extreme", name: "Drapak EKSTREMALNY", group: "Drapaki", make: catTree("Drapak ekstremalny do sufitu", 1400, 600, 2600, "extreme", "boucle", "fabric-terracotta") },
+  { id: "tv-55-wall", name: "Telewizor 55\" na ścianie", group: "RTV", make: tv(55, "wall") },
+  { id: "tv-65-stand", name: "Telewizor 65\" na stopie", group: "RTV", make: tv(65, "stand") },
+  { id: "tv-43-feet", name: "Telewizor 43\" na nóżkach", group: "RTV", make: tv(43, "feet") },
+  { id: "tv-75-wall", name: "Telewizor 75\" na ścianie", group: "RTV", make: tv(75, "wall", "graphite") },
+  { id: "bed-160", name: "Łóżko tapicerowane 160", group: "Sypialnia", make: bed("Łóżko tapicerowane 160×200", 1600, "upholstered", 1150, "fabric-grey", "linen-white") },
+  { id: "bed-140", name: "Łóżko drewniane 140", group: "Sypialnia", make: bed("Łóżko drewniane 140×200", 1400, "wood", 950, "oak", "fabric-green") },
+  { id: "bed-180", name: "Łóżko niskie 180", group: "Sypialnia", make: bed("Łóżko niskie 180×200", 1800, "low", 750, "walnut", "linen-beige") },
+  { id: "bed-90", name: "Łóżko pojedyncze 90", group: "Sypialnia", make: bed("Łóżko 90×200", 900, "wood", 800, "white-matt", "fabric-navy") },
+  { id: "d-frame", name: "Biurko na stelażu", group: "Biuro", make: piece("desk", "Biurko 140×70", 1400, 700, 750, "frame", "oak", "black-metal") },
+  { id: "d-pedestal", name: "Biurko z kontenerkiem", group: "Biuro", make: piece("desk", "Biurko z kontenerkiem 160×80", 1600, 800, 750, "pedestal", "white-matt", "oak") },
+  { id: "d-legs", name: "Biurko klasyczne", group: "Biuro", make: piece("desk", "Biurko klasyczne 120×60", 1200, 600, 760, "legs", "walnut", "walnut") },
+  { id: "d-stand", name: "Biurko do pracy na stojąco", group: "Biuro", make: piece("desk", "Biurko stojące 160×80", 1600, 800, 1100, "frame", "oak-white", "white-matt") },
+  { id: "m-digital", name: "Mikrofala", group: "AGD", make: piece("microwave", "Mikrofala 20 l", 450, 360, 260, "digital", "black-matt", "steel", "worktop") },
+  { id: "m-knobs", name: "Mikrofala z pokrętłami", group: "AGD", make: piece("microwave", "Mikrofala z grillem 25 l", 500, 400, 290, "knobs", "steel", "black-metal", "worktop") },
   { id: "e-auto", name: "Ekspres automatyczny", group: "Ekspresy", make: coffee("Ekspres automatyczny", 250, 440, 370, "auto", "black-matt") },
   { id: "e-espresso", name: "Ekspres kolbowy", group: "Ekspresy", make: coffee("Ekspres kolbowy", 330, 420, 410, "espresso", "steel") },
   { id: "e-cafe", name: "Ekspres kawiarniany", group: "Ekspresy", make: coffee("Ekspres kawiarniany 2-grupowy", 720, 560, 480, "espresso", "red-gloss") },

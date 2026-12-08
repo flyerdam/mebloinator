@@ -4,7 +4,7 @@ import { DEFAULT_ROOM_SETTINGS, newProject, type Project, type RoomSettings } fr
 import { addOpening, OPENING_DEFAULTS, removeOpening } from "../model/openings";
 import { cabinetPose, emptyFurniture, freePlacement, isTurnable, type Cabinet, type CabinetTemplate, type Furniture, type KitchenSettings } from "../model/cabinets";
 import { buildRoomGeometry } from "../model/walls";
-import { cabinetTarget } from "../model/cabinetSnap";
+import { cabinetTarget, sitsOnTop, surfaceBelow } from "../model/cabinetSnap";
 import { CONSTRAINT_LABELS, CONSTRAINT_TOOLS, EMPTY_SELECTION, toolSpecs, type ConstraintSpec, type Selection } from "./actions";
 import type { DragTarget, SketchSolver, SolveResult } from "./solver";
 import {
@@ -167,6 +167,18 @@ function prune(s: Sketch, keepPoints: Set<Id> = new Set()) {
 }
 
 /** Cabinets glued to walls that no longer exist stay where they stood, as free cabinets. */
+/** Coffee machines, microwaves and TVs on a stand land on whatever furniture is under them. */
+function settleOnTop(f: Furniture, ids: Id[], sketch: Sketch, settings: RoomSettings) {
+  const room = buildRoomGeometry(sketch, settings);
+  const all = Object.values(f.cabinets);
+  for (const id of ids) {
+    const c = f.cabinets[id];
+    if (!c || !sitsOnTop(c)) continue;
+    const top = surfaceBelow(c, all, sketch, room, f.kitchen);
+    if (top !== null) c.elevation = top;
+  }
+}
+
 function detachOrphans(f: Furniture, prev: Sketch, next: Sketch, settings: RoomSettings): Furniture {
   const orphans = Object.values(f.cabinets).filter((c) => c.attach && !next.lines[c.attach.line]);
   if (!orphans.length) return f;
@@ -336,6 +348,7 @@ export const useEditor = create<EditorState>((set, get) => {
       const id = newId("cab");
       get().commitFurniture((f) => {
         f.cabinets[id] = { ...structuredClone(c), id };
+        settleOnTop(f, [id], get().sketch, get().settings);
       });
       if (keepPlacing) set({ selection: { ...EMPTY_SELECTION, cabinets: [id] } });
       else set({ tool: "select", placing: null, selection: { ...EMPTY_SELECTION, cabinets: [id] } });
@@ -456,6 +469,12 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!furnitureDragBase) return;
       set({ furnitureDragBase: null });
       if (furniture !== furnitureDragBase) {
+        const ids = get().selection.cabinets.filter((id) => furniture.cabinets[id] && sitsOnTop(furniture.cabinets[id]));
+        if (ids.length) {
+          const next = structuredClone(furniture);
+          settleOnTop(next, ids, get().sketch, get().settings);
+          set({ furniture: next });
+        }
         const entry: Snapshot = { ...snapshot(), furniture: furnitureDragBase };
         set((st) => ({ past: [...st.past.slice(-199), entry], future: [] }));
       }

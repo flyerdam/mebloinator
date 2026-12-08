@@ -28,6 +28,7 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 | 5b | Zakładki Pomieszczenie / Meble, macierz wiązań z podpowiedziami, płyty grzewcze, zlewozmywaki, AGD wolnostojące (lodówki, kuchenki), własne kolory, więcej dekorów drewna | ✅ |
 | 5c | Szafki pod zmywarkę 45 i 60 cm, okapy (kominowy, wyspowy, podszafkowy), ścianki i panele z lamel, zwijane grupy w bibliotece | ✅ |
 | 5d | Salon: szafki RTV i witryny (wolnostojące, nóżki / cokół / wiszące, fronty obok siebie, szkło), kanapy i narożniki, fotel, stoliki kawowe, drapaki dla kota (w tym ekstremalny do sufitu), ekspresy do kawy; lamele obracane w poprzek ściany | ✅ |
+| 5e | Telewizory (na ścianie, na stopie, na nóżkach; przekątna w calach), łóżka (tapicerowane, drewniane, niskie; rozmiar materaca), biurka (stelaż, kontenerek, klasyczne, do pracy na stojąco), mikrofale (wolnostojące i do zabudowy w słupku / szafce górnej), stoliki owalne i okrągłe, szkło jako blat; sprzęt stawiany na meblu pod spodem; nowe tekstury drewna; interfejs na tablety i telefony | ✅ |
 | 6 | Inne meble (szafy, regały, komody, stoły, krzesła, łóżka) i biblioteka szablonów (zapisywanie własnych szafek / zestawów) | ⏳ następny |
 | 7 | Widok ściany (rozwinięcie / elewacja), lista formatek do cięcia, eksport (PDF, CSV, obraz) | ⏳ |
 
@@ -41,11 +42,14 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 - **Okapy:** kominowy (komin przy ścianie), wyspowy (komin na środku), podszafkowy (z wysuwem); domyślnie 65 cm nad blatem, przycisk „komin do sufitu”.
 - **Lamele:** ścianka działowa z lamel (wolnostojąca), z ramą, panel ścienny z płytą z tyłu; szerokość lameli, odstęp (wyrównywany, żeby po obu stronach była lamela), dekor. Ustawiona w poprzek ściany zachowuje kierunek i dosuwa się końcem do lica ściany (R obraca też ściankę przyklejoną do ściany).
 - **Salon:** szafki wolnostojące (RTV wisząca, na nóżkach, z wnęką; witryny wysoka, wąska, komoda z witryną) – na nóżkach / cokole / wiszące, korpus w jednym dekorze, sekcje z kilkoma frontami obok siebie (z przegrodami), drzwi i klapy ze szkłem w ramce.
-- **Wypoczynek:** sofy (nowoczesna, klasyczna), narożniki L (róg po lewej / prawej, długość obu ramion), fotel; stoliki kawowe (prostokątny z półką, okrągły na kolumnie, zestaw dwóch); tkaniny, welury, bouclé, skóra.
+- **Wypoczynek:** sofy (nowoczesna, klasyczna), narożniki L (róg po lewej / prawej, długość obu ramion), fotel; stoliki kawowe (prostokątny z półką, okrągły na kolumnie, owalny / okrągły na nóżkach, zestaw dwóch; blat także ze szkła bezbarwnego, dymionego lub satynowego); tkaniny, welury, bouclé, skóra.
 - **Drapaki:** mały, wieża z domkiem, ekstremalny od podłogi do sufitu (słupki z sizalu, półki, domki, hamaki, kładka, legowiska, zabawki); układ dopasowuje się do wymiarów.
 - **Ekspresy do kawy:** automatyczny, kolbowy (1 lub 2 grupy – kawiarniany), kapsułkowy, przelewowy z dzbankiem; stoją na blacie.
+- **RTV, sypialnia, biuro:** telewizory 32–85″ (na ścianie z uchwytem, na stopie, na nóżkach), łóżka z materacem, kołdrą i poduszkami (rozmiar materaca 90–200 × 200–220), biurka 4 rodzajów. Telewizor na stopie, mikrofala i ekspres przesunięte na szafkę, stolik, biurko albo lodówkę same stają na jej blacie.
+- **Mikrofale:** wolnostojące na blat (z wyświetlaczem / z pokrętłami) i sekcja „Mikrofala” w słupku i szafce górnej (czarny front z oknem i panelem, bez uchwytu).
+- **Interfejs mobilny:** na tabletach (≤1100 px) narzędzia / biblioteka i właściwości wysuwają się z boków, menu pliku pod „⋯”; na telefonach (≤700 px) właściwości w dolnym panelu, który otwiera się po stuknięciu mebla lub ściany; dotyk: stuknięcie wstawia, jeden palec przesuwa widok, dwa palce przybliżają; większe przyciski i podpisy narzędzi na ekranach dotykowych.
 - **AGD wolnostojące:** lodówki (zamrażarka dół / góra / brak / side by side, zawiasy) i kuchenki (gaz / indukcja / ceramika, wysokość równo z blatem), wykończenie z katalogu lub dowolny kolor.
-- **Materiały:** ~30 dekorów (kolory, 14 gatunków drewna, marmury, granit, konglomerat, beton, metale), proceduralne tekstury w skali 1:1, kierunek słojów; własny kolor z palety (mat / połysk); front indywidualny dla szafki; fronty bezuchwytowe.
+- **Materiały:** ~50 dekorów (kolory, 14 gatunków drewna, marmury, granit, konglomerat, beton, metale, tkaniny, len, szkło), proceduralne tekstury w skali 1:1, kierunek słojów; drewno jak fornir: pasy, słoje co kilka mm, „katedry”, pory, niski kontrast; własny kolor z palety (mat / połysk); front indywidualny dla szafki; fronty bezuchwytowe.
 
 ## Znane ograniczenia / dług
 
@@ -60,6 +64,6 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 
 1. Model „mebla ogólnego” (korpus + podziały pionowe/poziome + fronty) – wspólny z szafkami kuchennymi.
 2. Szafa (drzwi uchylne / przesuwne, drążek, półki), regał, komoda, szafka RTV.
-3. Meble gotowe (bryły): stół, krzesła, łóżko, sofa – z prostymi parametrami.
+3. Meble gotowe (bryły): stół, krzesła (łóżka, sofy, biurka i stoliki już są).
 4. Biblioteka szablonów: zapisz zaznaczony mebel / zestaw jako własny szablon (localStorage + w pliku projektu).
 5. Ostrzeżenia o kolizjach (mebel–mebel, mebel–drzwi/okno).
