@@ -1,7 +1,7 @@
 // Material catalogue: decors for fronts, worktops, carcasses, plinths and handles.
 // Textures are generated procedurally (see ui/textures.ts), so the catalogue is plain data.
 
-export type Pattern = "solid" | "wood" | "marble" | "granite" | "concrete";
+export type Pattern = "solid" | "wood" | "marble" | "granite" | "concrete" | "fabric" | "rope";
 
 export interface MaterialDef {
   id: string;
@@ -50,6 +50,18 @@ export const MATERIALS: MaterialDef[] = [
   { id: "aluminium", name: "Aluminium", pattern: "solid", base: "#c9cdd1", gloss: 0.5, metal: true },
   { id: "black-metal", name: "Czarny metal", pattern: "solid", base: "#26272a", gloss: 0.4, metal: true },
   { id: "brass", name: "Mosiądz", pattern: "solid", base: "#b9965a", gloss: 0.6, metal: true },
+  { id: "red-gloss", name: "Czerwony połysk", pattern: "solid", base: "#b3202a", gloss: 0.85 },
+  { id: "fabric-grey", name: "Tkanina szara", pattern: "fabric", base: "#8d8f93", accent: "#6f7175", gloss: 0.02, tile: 200 },
+  { id: "fabric-light", name: "Tkanina jasnoszara", pattern: "fabric", base: "#c9c7c2", accent: "#aeaca6", gloss: 0.02, tile: 200 },
+  { id: "boucle", name: "Bouclé kremowe", pattern: "fabric", base: "#e8e1d4", accent: "#cfc6b5", gloss: 0.02, tile: 120 },
+  { id: "fabric-green", name: "Welur butelkowa zieleń", pattern: "fabric", base: "#2f4f3e", accent: "#22392d", gloss: 0.12, tile: 200 },
+  { id: "fabric-navy", name: "Welur granatowy", pattern: "fabric", base: "#27344d", accent: "#1c263a", gloss: 0.12, tile: 200 },
+  { id: "fabric-mustard", name: "Tkanina musztardowa", pattern: "fabric", base: "#c69a2e", accent: "#a47c1f", gloss: 0.02, tile: 200 },
+  { id: "fabric-terracotta", name: "Tkanina terakota", pattern: "fabric", base: "#b5603f", accent: "#934a2e", gloss: 0.02, tile: 200 },
+  { id: "fabric-pink", name: "Pudrowy róż", pattern: "fabric", base: "#d8b2ac", accent: "#bf9891", gloss: 0.02, tile: 200 },
+  { id: "leather-cognac", name: "Skóra koniak", pattern: "solid", base: "#8a4b25", gloss: 0.4 },
+  { id: "leather-black", name: "Skóra czarna", pattern: "solid", base: "#1f1d1c", gloss: 0.4 },
+  { id: "sisal", name: "Sizal", pattern: "rope", base: "#cbb68b", accent: "#9c8558", gloss: 0.02, tile: 400 },
 ];
 
 const BY_ID = new Map(MATERIALS.map((m) => [m.id, m]));
@@ -108,6 +120,21 @@ export const SLAT_FINISHES = [...WOODS, "white-matt", "black-matt", "graphite"];
 
 /** Sinks: steel or granite composite. */
 export const SINK_FINISHES = ["steel", "granite", "black-matt", "graphite", "concrete", "quartz-white", "cashmere"];
+
+/** Upholstery of sofas and armchairs. */
+export const FABRICS = ["fabric-grey", "fabric-light", "boucle", "fabric-green", "fabric-navy", "fabric-mustard", "fabric-terracotta", "fabric-pink", "leather-cognac", "leather-black"];
+
+/** Cat tree plush. */
+export const PLUSH = ["fabric-light", "fabric-grey", "boucle", "fabric-mustard", "fabric-terracotta", "fabric-pink", "fabric-navy", "black-matt"];
+
+/** Table tops. */
+export const TABLE_TOPS = [...WOODS, "marble-white", "marble-black", "granite", "concrete", "white-matt", "black-matt", "brass"];
+
+/** Legs and frames. */
+export const LEG_FINISHES = ["black-metal", "brass", "steel", "aluminium", "oak", "walnut", "beech", "ash-black", "white-matt"];
+
+/** Coffee machines. */
+export const COFFEE_FINISHES = ["black-matt", "steel", "white-gloss", "red-gloss", "graphite", "cashmere", "black-metal"];
 
 /** Finishes of free-standing appliances. */
 export const APPLIANCE_FINISHES = ["steel", "white-gloss", "black-matt", "graphite", "black-metal", "cashmere"];

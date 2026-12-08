@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  cabinetParts,
   cabinetPose,
   circle,
+  DEFAULT_KITCHEN,
   faceOffset,
   footprint,
   frontExtra,
@@ -9,6 +11,8 @@ import {
   hobBurners,
   hobPlacement,
   isAppliance,
+  isItem,
+  isTurnable,
   isCorner,
   slatPositions,
   roundRect,
@@ -18,10 +22,12 @@ import {
   wallSnapStops,
   type Cabinet,
   type KitchenSettings,
+  type Part,
   type Pose,
   type WallAttachment,
 } from "../model/cabinets";
 import { autoCorner, cabinetTarget } from "../model/cabinetSnap";
+import { materialDef } from "../model/materials";
 import { openingPoints } from "../model/openings";
 import { useRoomGeometry } from "../model/useRoomGeometry";
 import type { OpeningGeometry } from "../model/walls";
@@ -149,7 +155,7 @@ export function SketchCanvas() {
 
   const room = useRoomGeometry();
   const cabinets = useMemo(() => {
-    const order = { slats: 0, base: 0, cooker: 0, tall: 1, fridge: 1, wall: 2, hood: 2 };
+    const order: Record<Cabinet["kind"], number> = { slats: 0, base: 0, free: 0, sofa: 0, table: 0, cooker: 0, tall: 1, fridge: 1, cattree: 1, wall: 2, hood: 2, coffee: 3 };
     return Object.values(furniture.cabinets).sort((a, b) => order[a.kind] - order[b.kind]);
   }, [furniture]);
   const poses = useMemo(() => new Map(cabinets.map((c) => [c.id, cabinetPose(c, sketch, room)])), [cabinets, sketch, room]);
@@ -161,8 +167,8 @@ export function SketchCanvas() {
     return sel ? [sel, ...ids.filter((id) => id !== sel)] : ids;
   };
   /** Where a cabinet of this size goes if its centre is at `center`. */
-  const targetFor = (width: number, depth: number, center: Vec, skip: Id | null, angle: number) =>
-    cabinetTarget({ width, depth, center, angle, skip, cabinets, sketch, room, tolerance: 14 / view.zoom });
+  const targetFor = (c: Pick<Cabinet, "kind" | "width" | "depth">, center: Vec, skip: Id | null, angle: number) =>
+    cabinetTarget({ width: c.width, depth: c.depth, center, angle, skip, cabinets, sketch, room, tolerance: 14 / view.zoom, turnable: isTurnable(c) });
   /** Free space on both sides of a wall-mounted cabinet, for the plan dimensions. */
   const gapMarks = (c: { width: number; depth: number }, attach: WallAttachment, skip: Id | null) => {
     const l = sketch.lines[attach.line];
@@ -452,7 +458,7 @@ export function SketchCanvas() {
   const placeCabinet = (sp: Vec, keep: boolean) => {
     if (!placing) return;
     const proto = placing.make(furniture.kitchen);
-    const t = targetFor(proto.width, proto.depth, toWorld(view, sp), null, placeAngle);
+    const t = targetFor(proto, toWorld(view, sp), null, placeAngle);
     const corner = isCorner(proto as Cabinet) && t.attach ? autoCorner(t.attach, proto.width, sketch) : proto.corner;
     useEditor.getState().addCabinet({ ...proto, corner, place: t.place, attach: t.attach }, keep);
   };
@@ -573,7 +579,7 @@ export function SketchCanvas() {
       case "cabinet": {
         const c = st.furniture.cabinets[g.id];
         if (!c) return;
-        const t = targetFor(c.width, c.depth, add(toWorld(view, sp), g.grab), g.id, g.angle);
+        const t = targetFor(c, add(toWorld(view, sp), g.grab), g.id, g.angle);
         st.dragFurniture((f) => {
           const cab = f.cabinets[g.id];
           cab.place = t.place;
@@ -791,7 +797,7 @@ export function SketchCanvas() {
 
   if (tool === "cabinet" && cursor && placing) {
     const proto = placing.make(furniture.kitchen);
-    const t = targetFor(proto.width, proto.depth, cursor, null, placeAngle);
+    const t = targetFor(proto, cursor, null, placeAngle);
     const ghost: Cabinet = { ...proto, id: "ghost", place: t.place, attach: t.attach };
     if (isCorner(ghost) && t.attach) ghost.corner = autoCorner(t.attach, ghost.width, sketch);
     const pose = cabinetPose(ghost, sketch, room);
@@ -1061,8 +1067,34 @@ function DimensionInput({ id, x, y }: { id: Id; x: number; y: number }) {
   );
 }
 
+/** Sofas, tables, cat trees, coffee machines: their parts seen from above, lowest first, in their colours. */
+function ItemPlan({ c, pose, view, selected, hovered }: { c: Cabinet; pose: Pose; view: View; selected: boolean; hovered: boolean }) {
+  const parts = useMemo(() => cabinetParts(c, DEFAULT_KITCHEN).sort((a, b) => a.z + a.h - (b.z + b.h)), [c]);
+  const S = (x: number, y: number) => toScreen(view, toPlan(pose, x, y));
+  const path = (poly: Vec[]) => poly.map((p, i) => { const q = S(p.x, p.y); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join("") + "Z";
+  const outline = (p: Part): Vec[] =>
+    p.poly ?? [
+      { x: p.x, y: p.y },
+      { x: p.x + p.w, y: p.y },
+      { x: p.x + p.w, y: p.y + p.d },
+      { x: p.x, y: p.y + p.d },
+    ];
+  const stroke = selected ? "#d97706" : hovered ? "#b45309" : "#57534e";
+  const colour = (p: Part) =>
+    p.finish === "clear" ? "#dbeafe" : p.finish === "glass" ? "#1f2937" : p.finish === "mark" ? "#9ca3af" : p.finish === "iron" ? "#26272a" : materialDef(p.finish ?? c.item?.finish).base;
+  return (
+    <g>
+      <path d={footprint(c, pose).map((p, i) => { const q = toScreen(view, p); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join("") + "Z"} fill={selected ? "rgba(253,230,138,0.35)" : "rgba(255,255,255,0.25)"} stroke={stroke} strokeWidth={selected ? 2 : 0.8} strokeDasharray={c.kind === "coffee" ? "4 3" : undefined} />
+      {parts.map((p, i) => (
+        <path key={i} d={path(outline(p))} fill={colour(p)} fillOpacity={p.finish === "clear" ? 0.5 : 0.92} stroke={stroke} strokeOpacity={0.55} strokeWidth={0.6} />
+      ))}
+    </g>
+  );
+}
+
 /** Plan symbol of a cabinet: worktop/front outline; tall units crossed, wall units dashed. */
 function CabinetPlan({ c, pose, k, view, selected, hovered }: { c: Cabinet; pose: Pose; k: KitchenSettings; view: View; selected: boolean; hovered: boolean }) {
+  if (isItem(c)) return <ItemPlan c={c} pose={pose} view={view} selected={selected} hovered={hovered} />;
   const S = (p: Vec) => toScreen(view, p);
   const path = (poly: Vec[]) => poly.map((p, i) => `${i ? "L" : "M"}${S(p).x},${S(p).y}`).join("") + "Z";
   const ft = frontExtra(c, k);

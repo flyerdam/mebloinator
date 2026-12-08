@@ -9,6 +9,15 @@ import {
   DISHWASHER,
   hasDishwasher,
   isAppliance,
+  isItem,
+  isTurnable,
+  cabinetParts,
+  DEFAULT_KITCHEN,
+  freeMount,
+  ITEM_STYLES,
+  sectionColumns,
+  type FreeMount,
+  type ItemKind,
   slatPositions,
   SINK_DEFAULT_WIDTH,
   SINK_LABELS,
@@ -34,6 +43,7 @@ import {
 } from "../model/cabinets";
 import { lineLength } from "../sketch/geometry";
 import { useEditor } from "../sketch/store";
+import { COFFEE_FINISHES, FABRICS, LEG_FINISHES, PLUSH, TABLE_TOPS } from "../model/materials";
 import { APPLIANCE_FINISHES, SLAT_FINISHES, SINK_FINISHES, CUSTOM_COLOR_SLOTS, materialDef, SLOT_CHOICES, SLOT_LABELS, type MaterialSlot } from "../model/materials";
 import { MaterialPicker } from "./MaterialPicker";
 import { NumberField } from "./NumberField";
@@ -43,7 +53,11 @@ const GROUPS: { group: CabinetTemplate["group"]; label: string }[] = [
   { group: "Górne", label: "Szafki górne" },
   { group: "Słupki", label: "Słupki" },
   { group: "AGD", label: "AGD i okapy" },
+  { group: "Ekspresy", label: "Ekspresy do kawy" },
+  { group: "Salon", label: "Szafki RTV i witryny" },
+  { group: "Wypoczynek", label: "Kanapy, narożniki, stoliki" },
   { group: "Lamele", label: "Ścianki z lamel" },
+  { group: "Drapaki", label: "Drapaki dla kota" },
 ];
 
 const COLLAPSED_KEY = "mebloinator.libraryCollapsed";
@@ -106,7 +120,7 @@ export function FurnitureLibrary() {
                   title={`${t.name} – kliknij, potem kliknij na rzucie przy ścianie (Shift: wstawiaj kolejne)`}
                   onClick={() => (active ? useEditor.getState().setTool("select") : useEditor.getState().startPlacing(t))}
                 >
-                  <FrontPreview cab={proto} k={kitchen} height={g.group === "Słupki" || g.group === "Lamele" || t.id.startsWith("a-fridge") || (t.id.startsWith("a-hood") && t.id !== "a-hood-slim") ? 86 : 62} compact />
+                  <FrontPreview cab={proto} k={kitchen} height={proto.height >= 1000 ? 86 : 62} compact />
                   <span>{t.name}</span>
                   <em>{Math.round(proto.width / 10)} cm</em>
                 </button>
@@ -142,15 +156,18 @@ export function FrontPreview({
   if (cab.kind === "hood") return <HoodElevation cab={cab} height={height} />;
   if (cab.kind === "slats") return <SlatsElevation cab={cab} height={height} />;
   if (isAppliance(cab)) return <ApplianceElevation cab={cab} height={height} compact={compact} />;
+  if (isItem(cab)) return <ItemElevation cab={cab} height={height} compact={compact} />;
   const { z0, h } = carcass(cab, k);
   const zTop = cabinetTop(cab, k);
-  const zBottom = cab.kind === "wall" ? z0 : 0;
+  const mount = cab.kind === "free" ? freeMount(cab) : null;
+  const zBottom = cab.kind === "wall" || mount === "hang" ? z0 : 0;
   const over = cab.kind === "base" && cab.worktop ? 12 : 0;
   const pad = compact ? 3 : 8;
-  const scale = (height - 2 * pad) / Math.max(zTop - zBottom, 1);
   // Corner units: the front runs unfolded side by side.
   const elevation = elevationFronts(cab, k);
   const W = isCorner(cab) ? elevation.width : cab.width;
+  // Long low units (TV benches) are limited by the width they may take.
+  const scale = Math.min((height - 2 * pad) / Math.max(zTop - zBottom, 1), (compact ? 110 : 270) / Math.max(W + 2 * over, 1));
   const width = Math.max(30, (W + 2 * over) * scale + 2 * pad);
   const X = (x: number) => pad + (x + over) * scale;
   const Y = (z: number) => height - pad - (z - zBottom) * scale;
@@ -167,10 +184,22 @@ export function FrontPreview({
   });
   return (
     <svg width={width} height={height} className="front-preview">
-      {cab.kind !== "wall" && z0 > 0 && (
-        <rect x={X(0)} y={Y(z0)} width={W * scale} height={z0 * scale} fill={materialDef(k.materials.plinth).base} stroke="#475569" strokeWidth={0.5} />
+      {cab.kind !== "wall" && z0 > 0 && (!mount || mount === "plinth") && (
+        <rect x={X(0)} y={Y(z0)} width={W * scale} height={z0 * scale} fill={materialDef(mount ? cab.item?.finish : k.materials.plinth).base} stroke="#475569" strokeWidth={0.5} />
       )}
-      <rect x={X(0)} y={Y(z0 + h)} width={W * scale} height={h * scale} fill="#e7e5e4" stroke="#78716c" strokeWidth={0.8} />
+      {mount === "legs" &&
+        (W > 1400 ? [30, W / 2 - 15, W - 60] : [30, W - 60]).map((x) => (
+          <rect key={x} x={X(x)} y={Y(z0)} width={Math.max(1, 30 * scale)} height={z0 * scale} fill={materialDef(cab.item?.accent ?? "black-metal").base} />
+        ))}
+      <rect x={X(0)} y={Y(z0 + h)} width={W * scale} height={h * scale} fill={mount ? materialDef(cab.item?.finish).base : "#e7e5e4"} stroke="#78716c" strokeWidth={0.8} />
+      {cab.sections.map((s, i) => {
+        const cols = sectionColumns(s);
+        if (s.type !== "open" || cols < 2 || isCorner(cab)) return null;
+        const b = bands[i];
+        return Array.from({ length: cols - 1 }, (_, j) => (
+          <line key={`c${i}-${j}`} x1={X(((j + 1) * W) / cols)} x2={X(((j + 1) * W) / cols)} y1={Y(b.z)} y2={Y(b.z + b.h)} stroke="#78716c" strokeWidth={1.2} />
+        ));
+      })}
       {cab.kind === "base" && cab.worktop && (
         <rect x={X(-over)} y={Y(zTop)} width={(W + 2 * over) * scale} height={k.worktopThickness * scale} fill={materialDef(k.materials.worktop).base} stroke="#57534e" strokeWidth={0.5} />
       )}
@@ -210,6 +239,10 @@ export function FrontPreview({
         }
         if (f.type === "oven" && !compact)
           marks.push(<rect key="g" x={x0 + 6} y={y0 + 14} width={Math.max(0, x1 - x0 - 12)} height={Math.max(0, y1 - y0 - 22)} fill="#374151" rx={2} />);
+        if (f.glass) {
+          const fw = Math.min(60 * scale, (x1 - x0) / 4, (y1 - y0) / 4);
+          marks.unshift(<rect key="gl" x={x0 + fw} y={y0 + fw} width={Math.max(0, x1 - x0 - 2 * fw)} height={Math.max(0, y1 - y0 - 2 * fw)} fill="#dbeafe" stroke="#94a3b8" strokeWidth={0.6} />);
+        }
         return (
           <g key={i}>
             <rect
@@ -332,6 +365,46 @@ function ApplianceElevation({ cab, height, compact }: { cab: Cabinet; height: nu
   );
 }
 
+/** Front view of a sofa, table, cat tree or coffee machine: its parts, back to front. */
+function ItemElevation({ cab, height, compact }: { cab: Cabinet; height: number; compact: boolean }) {
+  const parts = cabinetParts(cab, DEFAULT_KITCHEN)
+    .filter((p) => p.h > 1)
+    .sort((a, b) => a.y + a.d - (b.y + b.d));
+  if (!parts.length) return null;
+  const pad = compact ? 3 : 8;
+  const zMin = Math.min(...parts.map((p) => p.z));
+  const zMax = Math.max(...parts.map((p) => p.z + p.h));
+  const xMin = Math.min(0, ...parts.map((p) => p.x));
+  const xMax = Math.max(cab.width, ...parts.map((p) => p.x + p.w));
+  const scale = Math.min((height - 2 * pad) / Math.max(zMax - zMin, 1), (compact ? 110 : 270) / Math.max(xMax - xMin, 1));
+  const width = Math.max(30, (xMax - xMin) * scale + 2 * pad);
+  const colour = (id: string | undefined) =>
+    id === "clear" ? "#dbeafe" : id === "glass" ? "#1f2937" : id === "mark" ? "#9ca3af" : id === "iron" ? "#26272a" : materialDef(id ?? cab.item?.finish).base;
+  return (
+    <svg width={width} height={height} className="front-preview">
+      <g>
+        {parts.map((p, i) => (
+          <rect
+            key={i}
+            x={pad + (p.x - xMin) * scale}
+            y={height - pad - (p.z + p.h - zMin) * scale}
+            width={Math.max(0.6, p.w * scale)}
+            height={Math.max(0.6, p.h * scale)}
+            fill={colour(p.finish)}
+            fillOpacity={p.finish === "clear" ? 0.6 : 1}
+            stroke="#44403c"
+            strokeOpacity={0.35}
+            strokeWidth={0.4}
+            rx={p.poly ? Math.min(3, p.w * scale * 0.15) : 0}
+          />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+const FREE_ELEVATION: Record<FreeMount, number> = { legs: 120, plinth: 60, hang: 300 };
+
 const KIND_DEFAULTS = (k: KitchenSettings): Record<"base" | "wall" | "tall", Pick<Cabinet, "depth" | "height" | "elevation" | "worktop">> => ({
   base: { depth: 560, height: k.worktopHeight - k.worktopThickness - k.plinthHeight, elevation: k.plinthHeight, worktop: true },
   wall: { depth: 320, height: 720, elevation: k.wallBottom, worktop: false },
@@ -346,6 +419,9 @@ export function CabinetProperties({ id }: { id: string }) {
   const st = useEditor.getState();
   if (!cab) return null;
   if (isAppliance(cab) || cab.kind === "slats") return <ApplianceProperties cab={cab} />;
+  if (isItem(cab)) return <ItemProperties cab={cab} />;
+  const free = cab.kind === "free";
+  const mount = free ? freeMount(cab) : null;
   const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(id, mutate);
   const { h } = carcass(cab, k);
   const heights = sectionHeights(cab.sections, h);
@@ -388,6 +464,7 @@ export function CabinetProperties({ id }: { id: string }) {
         <span>Nazwa</span>
         <input defaultValue={cab.name} key={cab.name} onBlur={(e) => e.target.value !== cab.name && update((c) => void (c.name = e.target.value || "Szafka"))} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
       </label>
+      {!free && (
       <div className="segmented wide">
         {(["base", "wall", "tall"] as const).map((kd) => (
           <button key={kd} className={cab.kind === kd ? "active" : ""} onClick={() => setKind(kd)}>
@@ -395,6 +472,8 @@ export function CabinetProperties({ id }: { id: string }) {
           </button>
         ))}
       </div>
+      )}
+      {!free && (
       <div className="segmented wide">
         {(
           [
@@ -408,6 +487,7 @@ export function CabinetProperties({ id }: { id: string }) {
           </button>
         ))}
       </div>
+      )}
       <NumberField label={corner ? "Wzdłuż ściany" : "Szerokość"} unit="mm" value={cab.width} min={100} onCommit={(v) => update((c) => void (c.width = v))} />
       {corner && (
         <>
@@ -434,6 +514,43 @@ export function CabinetProperties({ id }: { id: string }) {
         <NumberField label="Wysokość" unit="mm" value={cab.height} min={100} onCommit={(v) => update((c) => void (c.height = v))} />
       )}
       {cab.kind === "wall" && <NumberField label="Od podłogi" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />}
+      {free && mount && (
+        <>
+          <div className="segmented wide">
+            {(Object.keys(ITEM_STYLES.free) as FreeMount[]).map((m) => (
+              <button
+                key={m}
+                className={mount === m ? "active" : ""}
+                onClick={() =>
+                  update((c) => {
+                    c.item = { ...(c.item ?? { style: m, finish: "oak" }), style: m };
+                    c.elevation = FREE_ELEVATION[m];
+                  })
+                }
+              >
+                {ITEM_STYLES.free[m]}
+              </button>
+            ))}
+          </div>
+          <NumberField
+            label={mount === "legs" ? "Nóżki" : mount === "plinth" ? "Cokół" : "Od podłogi"}
+            unit="mm"
+            value={cab.elevation}
+            min={0}
+            onCommit={(v) => update((c) => void (c.elevation = v))}
+          />
+          <MaterialPicker
+            label="Korpus"
+            choices={SLOT_CHOICES.front}
+            custom
+            value={cab.item?.finish}
+            onChange={(id) => id && update((c) => void (c.item = { ...(c.item ?? { style: mount }), finish: id }))}
+          />
+          {mount === "legs" && (
+            <MaterialPicker label="Nóżki" choices={LEG_FINISHES} value={cab.item?.accent ?? "black-metal"} onChange={(id) => id && update((c) => void (c.item = { ...(c.item ?? { style: mount, finish: "oak" }), accent: id }))} />
+          )}
+        </>
+      )}
       {cab.kind === "base" && (
         <label className="check">
           <input type="checkbox" checked={cab.worktop} onChange={(e) => update((c) => void (c.worktop = e.target.checked))} /> Blat
@@ -518,7 +635,7 @@ export function CabinetProperties({ id }: { id: string }) {
 
       <div className="field-label">Front (kliknij sekcję)</div>
       <div className="front-box">
-        <FrontPreview cab={cab} k={k} height={cab.kind === "tall" ? 230 : 150} selected={sel} onSection={setSel} />
+        <FrontPreview cab={cab} k={k} height={cab.kind === "tall" || cab.height > 1200 ? 230 : 150} selected={sel} onSection={setSel} />
       </div>
       <div className="sections">
         {cab.sections
@@ -553,6 +670,7 @@ export function CabinetProperties({ id }: { id: string }) {
         {!corner && <button onClick={() => update((c) => void c.sections.push({ type: "drawer", height: 150 }))}>+ Szuflada</button>}
         <button onClick={() => update((c) => void c.sections.push({ type: "door", doors: 1, hinge: "left", shelves: 1 }))}>+ Drzwi</button>
         <button onClick={() => update((c) => void c.sections.push({ type: "open", shelves: 1 }))}>+ Półka otwarta</button>
+        {!corner && <button onClick={() => update((c) => void c.sections.push({ type: "door", doors: 2, glass: true, shelves: 2 }))}>+ Witryna</button>}
       </div>
       {issues.map((t) => (
         <p key={t} className="error-text">
@@ -648,7 +766,13 @@ function SectionRow({
   onRemove: () => void;
   onMove: (dir: 1 | -1) => void;
 }) {
-  const types: SectionType[] = corner ? ["door", "open"] : kind === "wall" ? ["door", "flap", "drawer", "open"] : kind === "base" ? ["door", "drawer", "open", "oven", "flap", "dishwasher"] : ["door", "drawer", "open", "oven", "flap"];
+  const types: SectionType[] = corner
+    ? ["door", "open"]
+    : kind === "wall" || kind === "free"
+      ? ["door", "flap", "drawer", "open"]
+      : kind === "base"
+        ? ["door", "drawer", "open", "oven", "flap", "dishwasher"]
+        : ["door", "drawer", "open", "oven", "flap"];
   const auto = s.height === undefined;
   return (
     <div className={`section-row ${selected ? "sel" : ""}`} onPointerDown={onSelect}>
@@ -658,6 +782,8 @@ function SectionRow({
           onChange={(e) => {
             const type = e.target.value as SectionType;
             const next: FrontSection = { type, height: s.height };
+            if (s.columns && type !== "oven" && type !== "dishwasher") next.columns = s.columns;
+            if (s.glass && (type === "door" || type === "flap")) next.glass = true;
             if (type === "door") Object.assign(next, { doors: 1, hinge: "left", shelves: 1 });
             if (type === "open" || type === "flap") next.shelves = s.shelves ?? (type === "open" ? 1 : 0);
             if (type === "oven") next.height = 595;
@@ -719,6 +845,22 @@ function SectionRow({
         {(s.type === "door" || s.type === "open" || s.type === "flap") && (
           <NumberField label="Półki" value={s.shelves ?? 0} min={0} onCommit={(v) => onChange({ ...s, shelves: Math.min(10, Math.round(v)) })} />
         )}
+        {!corner && s.type !== "oven" && s.type !== "dishwasher" && (
+          <NumberField
+            label="Obok siebie"
+            value={sectionColumns(s)}
+            min={1}
+            onCommit={(v) => {
+              const n = Math.max(1, Math.min(8, Math.round(v)));
+              onChange({ ...s, columns: n > 1 ? n : undefined });
+            }}
+          />
+        )}
+        {(s.type === "door" || s.type === "flap") && (
+          <label className="check small">
+            <input type="checkbox" checked={!!s.glass} onChange={(e) => onChange({ ...s, glass: e.target.checked || undefined })} /> Szkło w ramce (witryna)
+          </label>
+        )}
       </div>
     </div>
   );
@@ -727,13 +869,11 @@ function SectionRow({
 /** Fridge, cooker, hood or slat screen: size, layout, finish. */
 function ApplianceProperties({ cab }: { cab: Cabinet }) {
   const st = useEditor.getState();
-  const sketch = useEditor((s) => s.sketch);
   const roomHeight = useEditor((s) => s.settings.height);
   const k = useEditor((s) => s.furniture.kitchen);
   const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(cab.id, mutate);
   const a = cab.appliance ?? { finish: "steel" };
   const setA = (patch: Partial<NonNullable<Cabinet["appliance"]>>) => update((c) => void (c.appliance = { ...(c.appliance ?? { finish: "steel" }), ...patch }));
-  const wallLen = cab.attach && sketch.lines[cab.attach.line] ? lineLength(sketch, cab.attach.line) : 0;
   const issues = cabinetIssues(cab, useEditor.getState().furniture.kitchen);
   return (
     <div className="props cabinet-props">
@@ -831,6 +971,20 @@ function ApplianceProperties({ cab }: { cab: Cabinet }) {
           {t}
         </p>
       ))}
+      <PositionBlock cab={cab} />
+    </div>
+  );
+}
+
+/** Where a piece stands: along a wall, or free (with rotation); duplicate and delete. */
+function PositionBlock({ cab }: { cab: Cabinet }) {
+  const st = useEditor.getState();
+  const sketch = useEditor((s) => s.sketch);
+  const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(cab.id, mutate);
+  const wallLen = cab.attach && sketch.lines[cab.attach.line] ? lineLength(sketch, cab.attach.line) : 0;
+  const turnable = isTurnable(cab);
+  return (
+    <>
       <div className="field-label">Położenie</div>
       {cab.attach ? (
         <>
@@ -838,17 +992,143 @@ function ApplianceProperties({ cab }: { cab: Cabinet }) {
           <div className="button-row">
             {wallLen > 0 && <button onClick={() => update((c) => void (c.attach && (c.attach.offset = (wallLen - c.width) / 2)))}>Wyśrodkuj na ścianie</button>}
             <button onClick={() => st.detachCabinet(cab.id)}>Odsuń od ściany</button>
+            {turnable && <button onClick={() => st.rotateCabinets()}>Obróć w poprzek (R)</button>}
           </div>
         </>
       ) : (
-        <div className="button-row">
-          <button onClick={() => st.rotateCabinets()}>Obróć o 90° (R)</button>
-        </div>
+        <>
+          <div className="button-row">
+            <button onClick={() => st.rotateCabinets()}>Obróć o 90° (R)</button>
+          </div>
+          {turnable && <p className="muted small">Ustawiony w poprzek ściany zachowuje kierunek – przysunięty, dosuwa się końcem do ściany.</p>}
+        </>
       )}
       <div className="button-row">
         <button onClick={() => st.duplicateCabinet(cab.id)}>Powiel obok (Ctrl+D)</button>
         <button onClick={() => st.deleteSelection()}>Usuń (Del)</button>
       </div>
+    </>
+  );
+}
+
+/** Dimensions that suit each style when it is picked. */
+const STYLE_PRESETS: Partial<Record<string, Pick<Cabinet, "width" | "depth" | "height">>> = {
+  "cattree:small": { width: 500, depth: 400, height: 900 },
+  "cattree:tower": { width: 650, depth: 500, height: 1500 },
+  "cattree:extreme": { width: 1400, depth: 600, height: 2600 },
+  "coffee:auto": { width: 250, depth: 440, height: 370 },
+  "coffee:espresso": { width: 330, depth: 420, height: 410 },
+  "coffee:capsule": { width: 140, depth: 330, height: 260 },
+  "coffee:drip": { width: 220, depth: 260, height: 360 },
+};
+
+const ITEM_MATERIALS: Record<ItemKind, { main: string; mainChoices: string[]; accent: string; accentChoices: string[] }> = {
+  sofa: { main: "Obicie", mainChoices: FABRICS, accent: "Nóżki", accentChoices: LEG_FINISHES },
+  table: { main: "Blat", mainChoices: TABLE_TOPS, accent: "Nogi / stelaż", accentChoices: LEG_FINISHES },
+  cattree: { main: "Plusz", mainChoices: PLUSH, accent: "Zabawki", accentChoices: PLUSH },
+  coffee: { main: "Obudowa", mainChoices: COFFEE_FINISHES, accent: "Elementy metalowe", accentChoices: ["steel", "aluminium", "black-metal", "brass"] },
+};
+
+/** Sofa, coffee table, cat tree or coffee machine: size, style, materials. */
+function ItemProperties({ cab }: { cab: Cabinet & { kind: ItemKind } }) {
+  const st = useEditor.getState();
+  const roomHeight = useEditor((s) => s.settings.height);
+  const k = useEditor((s) => s.furniture.kitchen);
+  const update = (mutate: (c: Cabinet) => void) => st.updateCabinet(cab.id, mutate);
+  const styles = ITEM_STYLES[cab.kind];
+  const it = cab.item ?? { style: Object.keys(styles)[0], finish: ITEM_MATERIALS[cab.kind].mainChoices[0] };
+  const setItem = (patch: Partial<NonNullable<Cabinet["item"]>>) => update((c) => void (c.item = { ...it, ...(c.item ?? {}), ...patch }));
+  const mats = ITEM_MATERIALS[cab.kind];
+  const corner = cab.kind === "sofa" && cab.shape === "L";
+  const issues = cabinetIssues(cab, k);
+  return (
+    <div className="props cabinet-props">
+      <h4>
+        {KIND_LABELS[cab.kind]} <span className="muted">· {cab.kind === "coffee" ? "na blacie" : corner ? "narożnik" : "wolnostojący"}</span>
+      </h4>
+      <label className="field name-field">
+        <span>Nazwa</span>
+        <input defaultValue={cab.name} key={cab.name} onBlur={(e) => e.target.value !== cab.name && update((c) => void (c.name = e.target.value || KIND_LABELS[c.kind]))} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <div className="front-box">
+        <FrontPreview cab={cab} k={k} height={cab.height > 1200 ? 220 : 140} />
+      </div>
+      <div className="field-label">Rodzaj</div>
+      <div className="segmented wide wrap">
+        {Object.entries(styles).map(([key, label]) => (
+          <button
+            key={key}
+            className={it.style === key ? "active" : ""}
+            onClick={() =>
+              update((c) => {
+                c.item = { ...it, ...(c.item ?? {}), style: key };
+                const preset = STYLE_PRESETS[`${c.kind}:${key}`];
+                if (preset) Object.assign(c, preset, key === "extreme" ? { height: roomHeight } : {});
+                if (c.kind === "table" && key !== "rect" && key !== "nest") c.depth = c.width;
+              })
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {cab.kind === "sofa" && (
+        <div className="segmented wide">
+          <button className={!corner ? "active" : ""} onClick={() => update((c) => void (delete c.shape, delete c.width2, delete c.corner))}>
+            Prosta
+          </button>
+          <button
+            className={corner ? "active" : ""}
+            onClick={() =>
+              update((c) => {
+                c.shape = "L";
+                c.width = Math.max(c.width, c.depth + 1200);
+                c.width2 ??= Math.max(1600, c.depth + 700);
+                c.corner ??= "left";
+              })
+            }
+          >
+            Narożnik
+          </button>
+        </div>
+      )}
+      <NumberField label={corner ? "Długość (oparcie)" : "Szerokość"} unit="mm" value={cab.width} min={100} onCommit={(v) => update((c) => void (c.width = v))} />
+      {corner && (
+        <>
+          <NumberField label="Drugie ramię" unit="mm" value={cab.width2 ?? cab.width} min={100} onCommit={(v) => update((c) => void (c.width2 = v))} />
+          <div className="segmented wide">
+            <button className={cab.corner !== "right" ? "active" : ""} onClick={() => update((c) => void (c.corner = "left"))}>
+              ↰ róg po lewej
+            </button>
+            <button className={cab.corner === "right" ? "active" : ""} onClick={() => update((c) => void (c.corner = "right"))}>
+              róg po prawej ↱
+            </button>
+          </div>
+        </>
+      )}
+      <NumberField label="Głębokość" unit="mm" value={cab.depth} min={50} onCommit={(v) => update((c) => void (c.depth = v))} />
+      <NumberField label="Wysokość" unit="mm" value={cab.height} min={50} onCommit={(v) => update((c) => void (c.height = v))} />
+      {cab.kind === "cattree" && (
+        <div className="button-row">
+          <button onClick={() => update((c) => void (c.height = roomHeight - c.elevation))}>Do sufitu ({roomHeight} mm)</button>
+        </div>
+      )}
+      {cab.kind === "coffee" && (
+        <>
+          <NumberField label="Stoi na wysokości" unit="mm" value={cab.elevation} min={0} onCommit={(v) => update((c) => void (c.elevation = v))} />
+          <div className="button-row">
+            <button onClick={() => update((c) => void (c.elevation = k.worktopHeight))}>Na blacie ({k.worktopHeight} mm)</button>
+          </div>
+        </>
+      )}
+      <MaterialPicker label={mats.main} choices={mats.mainChoices} custom value={it.finish} onChange={(id) => id && setItem({ finish: id })} />
+      <MaterialPicker label={mats.accent} choices={mats.accentChoices} value={it.accent ?? mats.accentChoices[0]} onChange={(id) => id && setItem({ accent: id })} />
+      {issues.map((t) => (
+        <p key={t} className="error-text">
+          {t}
+        </p>
+      ))}
+      <PositionBlock cab={cab} />
     </div>
   );
 }

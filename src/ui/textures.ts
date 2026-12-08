@@ -1,4 +1,4 @@
-// Procedural, seamlessly tiling decor textures (wood, marble, granite, concrete) on a canvas.
+// Procedural, seamlessly tiling decor textures (wood, marble, granite, concrete, fabric, sisal) on a canvas.
 // One tile covers MaterialDef.tile mm; wood grain runs vertically (use `rotated` for horizontal).
 import { materialDef, type MaterialDef } from "../model/materials";
 
@@ -96,6 +96,23 @@ function paint(def: MaterialDef, size: number): HTMLCanvasElement {
           const fine = pnoise(s * 256, t * 256, 256, 256, seed + 1);
           c = shade(mix(base, accent, Math.max(0, cloud - 0.45) * 1.2), 0.94 + fine * 0.1);
           if (hash(x, y, seed + 2) > 0.997) c = shade(c, 0.6);
+          break;
+        }
+        case "fabric": {
+          // Fine plain weave with a soft, uneven pile.
+          const weave = Math.sin(s * 160 * Math.PI) * Math.sin(t * 160 * Math.PI);
+          const pile = fbm(s, t, 16, 16, 3, seed);
+          const k = 0.5 + weave * 0.18 + (pile - 0.5) * 0.6 + (hash(x, y, seed) - 0.5) * 0.15;
+          c = mix(base, accent, Math.max(0, Math.min(1, k)));
+          break;
+        }
+        case "rope": {
+          // Sisal wound around a post: twisted strands across the stripes (vertical here, see textureCanvas).
+          const turn = s * 40 + t; // whole cycles across the tile, so it still tiles
+          const strand = 0.5 + 0.5 * Math.sin(turn * Math.PI * 2);
+          const twist = 0.5 + 0.5 * Math.sin((turn * 3 + t * 50) * Math.PI * 2);
+          const fibre = hash(x, y, seed);
+          c = shade(mix(base, accent, Math.pow(1 - strand, 2) * 0.8 + twist * 0.15), 0.9 + fibre * 0.2);
           break;
         }
         default:

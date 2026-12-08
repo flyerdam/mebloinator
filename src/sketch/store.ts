@@ -2,8 +2,9 @@
 import { create } from "zustand";
 import { DEFAULT_ROOM_SETTINGS, newProject, type Project, type RoomSettings } from "../model/project";
 import { addOpening, OPENING_DEFAULTS, removeOpening } from "../model/openings";
-import { cabinetPose, emptyFurniture, freePlacement, type Cabinet, type CabinetTemplate, type Furniture, type KitchenSettings } from "../model/cabinets";
+import { cabinetPose, emptyFurniture, freePlacement, isTurnable, type Cabinet, type CabinetTemplate, type Furniture, type KitchenSettings } from "../model/cabinets";
 import { buildRoomGeometry } from "../model/walls";
+import { cabinetTarget } from "../model/cabinetSnap";
 import { CONSTRAINT_LABELS, CONSTRAINT_TOOLS, EMPTY_SELECTION, toolSpecs, type ConstraintSpec, type Selection } from "./actions";
 import type { DragTarget, SketchSolver, SolveResult } from "./solver";
 import {
@@ -406,13 +407,20 @@ export const useEditor = create<EditorState>((set, get) => {
       }
       const ids = selection.cabinets.filter((id) => furniture.cabinets[id]);
       if (!ids.length) return;
-      if (ids.some((id) => furniture.cabinets[id].attach)) {
+      if (ids.some((id) => furniture.cabinets[id].attach && !isTurnable(furniture.cabinets[id]))) {
         set({ notice: { kind: "info", text: "Szafka przy ścianie obraca się razem ze ścianą – odsuń ją od ściany albo kliknij „Odepnij od ściany”." } });
         return;
       }
+      const { sketch, settings } = get();
+      const room = buildRoomGeometry(sketch, settings);
       get().commitFurniture((f) => {
         for (const id of ids) {
           const c = f.cabinets[id];
+          // Screens, sofas and tables come off the wall to turn across it.
+          if (c.attach) {
+            c.place = freePlacement(cabinetPose(c, sketch, room));
+            delete c.attach;
+          }
           const u = { x: Math.cos(c.place.angle), y: Math.sin(c.place.angle) };
           const fr = { x: u.y, y: -u.x };
           const cx = c.place.x + (u.x * c.width + fr.x * c.depth) / 2;
@@ -421,6 +429,12 @@ export const useEditor = create<EditorState>((set, get) => {
           const u2 = { x: Math.cos(angle), y: Math.sin(angle) };
           const f2 = { x: u2.y, y: -u2.x };
           c.place = { x: cx - (u2.x * c.width + f2.x * c.depth) / 2, y: cy - (u2.y * c.width + f2.y * c.depth) / 2, angle };
+          if (isTurnable(c)) {
+            // Turned across a wall it would stick into it: butt it against the face instead.
+            const t = cabinetTarget({ width: c.width, depth: c.depth, center: { x: cx, y: cy }, angle, skip: id, cabinets: Object.values(f.cabinets), sketch, room, tolerance: 20, turnable: true });
+            c.place = t.place;
+            if (t.attach) c.attach = t.attach;
+          }
         }
       });
     },

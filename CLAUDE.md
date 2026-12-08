@@ -28,7 +28,11 @@ Vite 8, React 19, TypeScript (strict, `noUnusedLocals`), Zustand 5, vitest,
 - `src/model/` – pure model code, unit tested:
   - `walls.ts` – thick walls from sketch lines (exterior vs partition, alignment, joins, openings).
   - `cabinets.ts` – parametric cabinets: `Cabinet` data, `cabinetParts()` → boards (`Part`), corner units, hobs,
-    sinks, free-standing appliances (fridge, cooker), templates (`CABINET_TEMPLATES`), placement (`cabinetPose`, `footprint`).
+    sinks, free-standing appliances (fridge, cooker, hood), slat screens, free-standing cabinets (`kind: "free"`: TV units,
+    display cabinets), templates (`CABINET_TEMPLATES`), placement (`cabinetPose`, `footprint`).
+  - `items.ts` – non-cabinet furniture built from parts: sofas / corner sofas, coffee tables, cat trees, coffee machines
+    (`kind: "sofa" | "table" | "cattree" | "coffee"`, look in `item: {style, finish, accent}`, styles in `ITEM_STYLES`).
+  - `parts.ts` – `Part` (box or extruded polygon), `PartList`, shape helpers (`circle`, `ellipse`, `roundRect`).
   - `cabinetSnap.ts` – where a cabinet goes when placed/dragged (wall face, snapping to neighbours).
   - `materials.ts` – decor catalogue (+ custom colours `color:#rrggbb:mat|polysk`), slot choices.
   - `project.ts` – project file format, parsing/validation (user-facing Polish errors), local storage.
@@ -46,6 +50,9 @@ Vite 8, React 19, TypeScript (strict, `noUnusedLocals`), Zustand 5, vitest,
 - A `Part` is a box or an extruded plan polygon (`poly`, optional `holes`); `finish` overrides the role's material
   (`glass`, `mark`, `iron` or any material id).
 - Appliances (`kind: "fridge" | "cooker"`) have depth including doors (`frontExtra()` is 0 for them).
+- `isTurnable` kinds (slats, sofa, table, cat tree) keep their orientation when dragged: they only stick to walls they are
+  parallel to; turned across a wall they butt their end against its face (`cabinetSnap.ts`).
+- Front sections may have `columns` (fronts side by side, with vertical dividers) and `glass` (frame + clear pane).
 - UI text in Polish; code, identifiers and comments in English. Keep comments short and about *why*.
 - New persisted fields must be validated in `project.ts` (`parseFurniture`) and round-trip tested.
 - Prefer pure functions in `src/model` with tests over logic in components.

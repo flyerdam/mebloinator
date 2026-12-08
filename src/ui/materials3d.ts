@@ -57,6 +57,13 @@ export function applianceMaterial(highlight = false): THREE.MeshStandardMaterial
   return m;
 }
 
+let clear: THREE.MeshStandardMaterial | null = null;
+
+/** Clear glass: display cabinet doors, carafes, water tanks. */
+export function clearGlassMaterial(): THREE.MeshStandardMaterial {
+  return (clear ??= new THREE.MeshStandardMaterial({ color: "#dbeafe", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false }));
+}
+
 let mark: THREE.MeshStandardMaterial | null = null;
 
 /** Printed cooking-zone rings on a glass hob. */

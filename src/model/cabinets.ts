@@ -4,10 +4,19 @@
 // from the front; y runs from the back (y = 0) towards the front; z is height above the floor.
 import { add, dist, dot, norm, perp, scale, sub, type Vec } from "../sketch/geometry";
 import type { Id, Sketch } from "../sketch/types";
+import { itemIssues, itemParts, ITEM_TEMPLATES } from "./items";
 import { DEFAULT_MATERIALS, type KitchenMaterials } from "./materials";
+import { circle, polyPart, roundRect, type Part, type PartFinish, type PartRole, type Rect } from "./parts";
 import type { RoomGeometry } from "./walls";
 
-export type CabinetKind = "base" | "wall" | "tall" | "fridge" | "cooker" | "hood" | "slats";
+export { circle, roundRect, type Part, type PartFinish, type PartRole, type Rect } from "./parts";
+
+/**
+ * `free`: a free-standing cabinet with its own height (TV units, display cabinets).
+ * `sofa`, `table`, `cattree`, `coffee`: furniture and small appliances built by `items.ts`.
+ */
+export type CabinetKind = "base" | "wall" | "tall" | "free" | "fridge" | "cooker" | "hood" | "slats" | "sofa" | "table" | "cattree" | "coffee";
+export type ItemKind = "sofa" | "table" | "cattree" | "coffee";
 export type HoodStyle = "chimney" | "island" | "slim";
 export type HobType = "induction" | "ceramic" | "gas";
 export type FreezerLayout = "bottom" | "top" | "none" | "side";
@@ -52,7 +61,34 @@ export interface FrontSection {
   hinge?: "left" | "right";
   /** Shelves inside this band (doors, flaps, open). */
   shelves?: number;
+  /** Fronts side by side across the width, with dividers between them (straight cabinets). */
+  columns?: number;
+  /** Doors and flaps: glass panes in a frame (display cabinets). */
+  glass?: boolean;
 }
+
+/**
+ * Look of free-standing pieces. `style` depends on the kind (see ITEM_STYLES); `finish` is the main
+ * material (upholstery, table top, plush, body), `accent` the second one (legs, frame).
+ * Free-standing cabinets use `style` for how they stand and `finish` for the body decor.
+ */
+export interface ItemOptions {
+  style: string;
+  finish: string;
+  accent?: string;
+}
+
+export const ITEM_STYLES: Record<ItemKind | "free", Record<string, string>> = {
+  free: { legs: "Na nóżkach", plinth: "Na cokole", hang: "Wisząca" },
+  sofa: { modern: "Nowoczesna", classic: "Klasyczna" },
+  table: { rect: "Prostokątny z półką", round: "Okrągły na kolumnie", nest: "Dwa stoliki (zestaw)" },
+  cattree: { small: "Mały", tower: "Wieża", extreme: "Ekstremalny do sufitu" },
+  coffee: { auto: "Automatyczny", espresso: "Kolbowy", capsule: "Kapsułkowy", drip: "Przelewowy" },
+};
+export const isItem = (cab: Pick<Cabinet, "kind">): cab is Cabinet & { kind: ItemKind } =>
+  cab.kind === "sofa" || cab.kind === "table" || cab.kind === "cattree" || cab.kind === "coffee";
+/** Kinds that keep their orientation instead of turning to face a wall they are dragged to. */
+export const isTurnable = (cab: Pick<Cabinet, "kind">) => cab.kind === "slats" || cab.kind === "sofa" || cab.kind === "table" || cab.kind === "cattree";
 
 /** Free position: back-left corner (as seen from the front) and the width direction, radians. */
 export interface Placement {
@@ -110,6 +146,8 @@ export interface Cabinet {
   appliance?: ApplianceOptions;
   /** Slat screens and panels. */
   slats?: SlatOptions;
+  /** Free-standing cabinets, sofas, tables, cat trees, coffee machines. */
+  item?: ItemOptions;
   place: Placement;
   attach?: WallAttachment;
 }
@@ -155,7 +193,20 @@ export interface Furniture {
 
 export const emptyFurniture = (): Furniture => ({ cabinets: {}, kitchen: structuredClone(DEFAULT_KITCHEN) });
 
-export const KIND_LABELS: Record<CabinetKind, string> = { base: "Dolna", wall: "Górna", tall: "Słupek", fridge: "Lodówka", cooker: "Kuchenka", hood: "Okap", slats: "Lamele" };
+export const KIND_LABELS: Record<CabinetKind, string> = {
+  base: "Dolna",
+  wall: "Górna",
+  tall: "Słupek",
+  free: "Wolnostojąca",
+  fridge: "Lodówka",
+  cooker: "Kuchenka",
+  hood: "Okap",
+  slats: "Lamele",
+  sofa: "Kanapa",
+  table: "Stolik",
+  cattree: "Drapak",
+  coffee: "Ekspres",
+};
 export const HOOD_LABELS: Record<HoodStyle, string> = { chimney: "Kominowy", island: "Wyspowy", slim: "Podszafkowy" };
 export const HOB_LABELS: Record<HobType, string> = { induction: "Indukcyjna", ceramic: "Ceramiczna", gas: "Gazowa" };
 export const FREEZER_LABELS: Record<FreezerLayout, string> = { bottom: "Zamrażarka na dole", top: "Zamrażarka u góry", none: "Bez zamrażarki", side: "Side by side" };
@@ -166,7 +217,7 @@ export const SINK_DEFAULT_WIDTH: Record<SinkType, number> = { single: 500, drain
 
 export const isAppliance = (cab: Pick<Cabinet, "kind">) => cab.kind === "fridge" || cab.kind === "cooker" || cab.kind === "hood";
 /** A real cabinet (carcass + fronts), as opposed to appliances and slat screens. */
-export const isCabinetBox = (cab: Pick<Cabinet, "kind">) => cab.kind === "base" || cab.kind === "wall" || cab.kind === "tall";
+export const isCabinetBox = (cab: Pick<Cabinet, "kind">) => cab.kind === "base" || cab.kind === "wall" || cab.kind === "tall" || cab.kind === "free";
 export const hasDishwasher = (cab: Cabinet) => cab.sections.some((s) => s.type === "dishwasher");
 
 /**
@@ -186,7 +237,7 @@ export const SECTION_LABELS: Record<SectionType, string> = {
 /** Bottom and height of the carcass (the box, without plinth and worktop). */
 export function carcass(cab: Cabinet, k: KitchenSettings): { z0: number; h: number } {
   if (!isCabinetBox(cab)) return { z0: cab.elevation, h: cab.height };
-  if (cab.kind === "wall") return { z0: cab.elevation, h: cab.height };
+  if (cab.kind === "wall" || cab.kind === "free") return { z0: cab.elevation, h: cab.height };
   if (cab.kind === "tall") return { z0: k.plinthHeight, h: cab.height };
   return { z0: k.plinthHeight, h: Math.max(100, k.worktopHeight - k.worktopThickness - k.plinthHeight) };
 }
@@ -215,6 +266,7 @@ export function sectionHeights(sections: FrontSection[], total: number): number[
 /** Problems with a cabinet's numbers, in Polish (empty when fine). */
 export function cabinetIssues(cab: Cabinet, k: KitchenSettings): string[] {
   const out: string[] = [];
+  if (isItem(cab)) return itemIssues(cab);
   if (cab.kind === "slats") {
     const sl = cab.slats;
     if (sl && sl.width + sl.gap > cab.width) out.push("Ścianka jest węższa niż jedna lamela z odstępem.");
@@ -263,7 +315,12 @@ export interface FrontRect {
   h: number;
   /** Where the handle goes on this front (door leaves: the opening edge). */
   handle: "left" | "right" | "top" | "bottom" | "none";
+  /** Glass pane in a frame. */
+  glass?: boolean;
 }
+
+/** Number of fronts side by side in a band (1–8). */
+export const sectionColumns = (s: FrontSection) => Math.max(1, Math.min(8, Math.round(s.columns ?? 1)));
 
 /** Fronts of a band layout over a run `width` mm long (gaps already taken off). */
 function layoutFronts(sections: FrontSection[], width: number, z0: number, h: number, g: number): FrontRect[] {
@@ -276,15 +333,23 @@ function layoutFronts(sections: FrontSection[], width: number, z0: number, h: nu
     const fh = sh - g;
     z += sh;
     if (fh <= 1 || s.type === "open" || width <= g + 1) return;
-    if (s.type === "door" && (s.doors ?? 1) === 2) {
-      const w = (width - g) / 2 - g / 2;
-      out.push({ section: i, type: s.type, x: g / 2, z: fz, w, h: fh, handle: "right" });
-      out.push({ section: i, type: s.type, x: width / 2 + g / 2, z: fz, w, h: fh, handle: "left" });
-      return;
+    const cols = sectionColumns(s);
+    const cw = width / cols;
+    const glass = s.glass && (s.type === "door" || s.type === "flap") ? true : undefined;
+    for (let c = 0; c < cols; c++) {
+      const x0 = c * cw;
+      if (s.type === "door" && (s.doors ?? 1) === 2) {
+        const w = (cw - g) / 2 - g / 2;
+        out.push({ section: i, type: s.type, x: x0 + g / 2, z: fz, w, h: fh, handle: "right", glass });
+        out.push({ section: i, type: s.type, x: x0 + cw / 2 + g / 2, z: fz, w, h: fh, handle: "left", glass });
+        continue;
+      }
+      // Side by side single doors open in pairs.
+      const hinge = cols > 1 ? (c % 2 === 0 ? "left" : "right") : (s.hinge ?? "left");
+      const handle: FrontRect["handle"] =
+        s.type === "door" ? (hinge === "left" ? "right" : "left") : s.type === "flap" ? "bottom" : s.type === "drawer" || s.type === "oven" || s.type === "dishwasher" ? "top" : "none";
+      out.push({ section: i, type: s.type, x: x0 + g / 2, z: fz, w: cw - g, h: fh, handle, glass });
     }
-    const handle: FrontRect["handle"] =
-      s.type === "door" ? ((s.hinge ?? "left") === "left" ? "right" : "left") : s.type === "flap" ? "bottom" : s.type === "drawer" || s.type === "oven" || s.type === "dishwasher" ? "top" : "none";
-    out.push({ section: i, type: s.type, x: g / 2, z: fz, w: width - g, h: fh, handle });
   });
   return out;
 }
@@ -316,7 +381,7 @@ function rawFrontRuns(cab: Cabinet, k: KitchenSettings): FrontRun[] {
   if (cab.shape === "L") {
     const ft = k.frontThickness;
     // Bifold-style: the side leaf hinges on the end panel, the main leaf opens from the outer edge.
-    const single = (hinge: "left" | "right") => cab.sections.map((s) => (s.type === "door" ? { ...s, doors: 1 as const, hinge } : s));
+    const single = (hinge: "left" | "right") => cab.sections.map((s) => (s.type === "door" ? { ...s, doors: 1 as const, hinge, columns: undefined } : { ...s, columns: undefined }));
     return [
       { p: { x: D, y: W2 }, dir: { x: 0, y: -1 }, n: { x: 1, y: 0 }, len: W2 - D, sections: single("left") },
       { p: { x: D + ft, y: D }, dir: { x: 1, y: 0 }, n: { x: 0, y: 1 }, len: W - D - ft, sections: single("left") },
@@ -327,7 +392,7 @@ function rawFrontRuns(cab: Cabinet, k: KitchenSettings): FrontRun[] {
     const b = { x: W, y: D };
     const len = dist(a, b);
     const dir = norm(sub(b, a));
-    return [{ p: a, dir, n: { x: -dir.y, y: dir.x }, len, sections: cab.sections }];
+    return [{ p: a, dir, n: { x: -dir.y, y: dir.x }, len, sections: cab.sections.map((s) => ({ ...s, columns: undefined })) }];
   }
   return [{ p: { x: 0, y: D }, dir: { x: 1, y: 0 }, n: { x: 0, y: 1 }, len: W, sections: cab.sections }];
 }
@@ -354,38 +419,6 @@ export function elevationFronts(cab: Cabinet, k: KitchenSettings): { width: numb
     at += r.len;
   }
   return { width: at, rects };
-}
-
-export type PartRole = "carcass" | "back" | "shelf" | "front" | "plinth" | "worktop" | "handle" | "appliance";
-
-/** Fixed looks of appliance parts: black glass, printed rings, cast iron; or any material id. */
-export type PartFinish = "glass" | "mark" | "iron" | (string & {});
-
-/**
- * A board in cabinet-local coordinates: a box (x, y, z, w, d, h), or — when `poly` is set — that
- * plan polygon extruded from z to z + h (x/y/w/d are then its bounding box), minus `holes`.
- */
-export interface Part {
-  name: string;
-  role: PartRole;
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-  d: number;
-  h: number;
-  poly?: Vec[];
-  holes?: Vec[][];
-  /** Overrides the material the role would get. */
-  finish?: PartFinish;
-}
-
-function polyPart(name: string, role: PartRole, poly: Vec[], z: number, h: number): Part {
-  const xs = poly.map((p) => p.x);
-  const ys = poly.map((p) => p.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { name, role, x, y, z, w: Math.max(...xs) - x, d: Math.max(...ys) - y, h, poly };
 }
 
 /** A panel standing on the segment a→b, `thick` mm towards `n`. Axis-aligned ones become boxes. */
@@ -468,7 +501,16 @@ function frontParts(cab: Cabinet, k: KitchenSettings, runs: FrontRun[], push: (p
         push(slab("Uchwyt piekarnika", "handle", at(f.x + 60, 22), at(f.x + f.w - 60, 22), r.n, 25, f.z + f.h - 70, 16));
         continue;
       }
-      push(slab(f.type === "drawer" ? "Front szuflady" : f.type === "dishwasher" ? "Front zmywarki" : `Front – ${SECTION_LABELS[f.type].toLowerCase()}`, "front", at(f.x, 0), at(f.x + f.w, 0), r.n, ft, f.z, f.h));
+      if (f.glass) {
+        // Frame in the front decor around a clear pane.
+        const fw = Math.min(60, f.w / 4, f.h / 4);
+        push(slab("Rama", "front", at(f.x, 0), at(f.x + fw, 0), r.n, ft, f.z, f.h));
+        push(slab("Rama", "front", at(f.x + f.w - fw, 0), at(f.x + f.w, 0), r.n, ft, f.z, f.h));
+        push(slab("Rama", "front", at(f.x + fw, 0), at(f.x + f.w - fw, 0), r.n, ft, f.z, fw));
+        push(slab("Rama", "front", at(f.x + fw, 0), at(f.x + f.w - fw, 0), r.n, ft, f.z + f.h - fw, fw));
+        push({ ...slab("Szyba", "front", at(f.x + fw, ft / 2 - 2), at(f.x + f.w - fw, ft / 2 - 2), r.n, 4, f.z + fw, f.h - 2 * fw), finish: "clear" });
+      } else
+        push(slab(f.type === "drawer" ? "Front szuflady" : f.type === "dishwasher" ? "Front zmywarki" : `Front – ${SECTION_LABELS[f.type].toLowerCase()}`, "front", at(f.x, 0), at(f.x + f.w, 0), r.n, ft, f.z, f.h));
       if (k.handle === "none") continue;
       const hl = Math.min(160, Math.max(40, f.w - 80));
       if (f.handle === "top" || f.handle === "bottom") {
@@ -487,6 +529,7 @@ function frontParts(cab: Cabinet, k: KitchenSettings, runs: FrontRun[], push: (p
 
 /** Every panel of the cabinet: carcass, back, shelves, fronts, handles, plinth and worktop. */
 export function cabinetParts(cab: Cabinet, k: KitchenSettings): Part[] {
+  if (isItem(cab)) return itemParts(cab);
   if (cab.kind === "slats") return slatParts(cab);
   if (cab.kind === "hood") return hoodParts(cab);
   if (isAppliance(cab)) return applianceParts(cab);
@@ -520,11 +563,17 @@ export function cabinetParts(cab: Cabinet, k: KitchenSettings): Part[] {
     const sh = heights[i];
     const n = s.type === "drawer" || s.type === "oven" ? 0 : Math.max(0, Math.round(s.shelves ?? 0));
     for (let j = 1; j <= n; j++) p(`Półka`, "shelf", t, bt, z + (sh * j) / (n + 1) - t / 2, W - 2 * t, D - bt - 20, t);
+    const cols = s.type === "oven" || s.type === "dishwasher" ? 1 : sectionColumns(s);
+    for (let j = 1; j < cols; j++) p("Przegroda pionowa", "carcass", (j * W) / cols - t / 2, bt, z, t, D - bt, sh);
     if (s.type === "drawer") {
-      // Simple drawer box behind the front.
+      // Simple drawer box behind each front.
       const bh = Math.max(60, Math.min(sh - 60, 160));
-      p("Szuflada – dno", "shelf", t + 13, bt + 20, z + 30, W - 2 * t - 26, D - bt - 40, 12);
-      p("Szuflada – tył", "shelf", t + 13, bt + 20, z + 30, W - 2 * t - 26, 12, bh);
+      for (let j = 0; j < cols; j++) {
+        const x0 = (j * W) / cols + (j ? t / 2 : t) + 13;
+        const x1 = ((j + 1) * W) / cols - (j < cols - 1 ? t / 2 : t) - 13;
+        p("Szuflada – dno", "shelf", x0, bt + 20, z + 30, x1 - x0, D - bt - 40, 12);
+        p("Szuflada – tył", "shelf", x0, bt + 20, z + 30, x1 - x0, 12, bh);
+      }
     }
     if (s.type === "oven") p("Piekarnik", "appliance", t, D - 540, z + 2, W - 2 * t, 540, sh - 4);
     const next = cab.sections[i + 1];
@@ -536,7 +585,8 @@ export function cabinetParts(cab: Cabinet, k: KitchenSettings): Part[] {
   frontParts(cab, k, frontRuns(cab, k), (part) => parts.push(part));
 
   const ft = k.frontThickness;
-  if (cab.kind !== "wall" && z0 > 0) p("Cokół", "plinth", 0, D - k.plinthSetback - 16, 0, W, 16, z0);
+  if (cab.kind !== "wall" && z0 > 0 && (cab.kind !== "free" || freeMount(cab) === "plinth")) p("Cokół", "plinth", 0, D - k.plinthSetback - 16, 0, W, 16, z0);
+  if (cab.kind === "free") return freeStandingFinish(cab, parts, z0);
   const sink = sinkPlacement(cab, k);
   if (sink) {
     // The worktop gets cut-outs for the bowls, which hang below it.
@@ -611,6 +661,27 @@ function cornerParts(cab: Cabinet, k: KitchenSettings): Part[] {
 function mirrorPart(p: Part, W: number): Part {
   if (p.poly) return { ...p, x: W - p.x - p.w, poly: p.poly.map(mirrorX(W)).reverse() };
   return { ...p, x: W - p.x - p.w };
+}
+
+// ---- free-standing cabinets ----
+
+export type FreeMount = "legs" | "plinth" | "hang";
+export const freeMount = (cab: Cabinet): FreeMount => {
+  const s = cab.item?.style;
+  return s === "plinth" || s === "hang" ? s : "legs";
+};
+
+/** Living-room furniture is one decor throughout; legs carry it when it stands on them. */
+function freeStandingFinish(cab: Cabinet, parts: Part[], z0: number): Part[] {
+  const body = cab.item?.finish;
+  // Shelves and the back show through glass doors and open niches, so they match too.
+  if (body) for (const p of parts) if ((p.role === "carcass" || p.role === "plinth" || p.role === "shelf" || p.role === "back") && !p.finish) p.finish = body;
+  if (freeMount(cab) === "legs" && z0 > 0) {
+    const legs = cab.item?.accent ?? "black-metal";
+    const xs = cab.width > 1400 ? [45, cab.width / 2, cab.width - 45] : [45, cab.width - 45];
+    for (const x of xs) for (const y of [45, cab.depth - 45]) parts.push({ ...polyPart("Nóżka", "item", circle(x, y, 16, 14), 0, z0), finish: legs });
+  }
+  return parts;
 }
 
 // ---- dishwasher, hoods, slats ----
@@ -746,10 +817,6 @@ export function hobBurners(w: number, d: number): Burner[] {
   ];
 }
 
-export function circle(cx: number, cy: number, r: number, n = 28): Vec[] {
-  return Array.from({ length: n }, (_, i) => ({ x: cx + r * Math.cos((2 * Math.PI * i) / n), y: cy + r * Math.sin((2 * Math.PI * i) / n) }));
-}
-
 /** Glass top with printed zones, or a steel top with burners and cast-iron pan supports. */
 function hobParts(hob: HobPlacement, z: number): Part[] {
   const parts: Part[] = [];
@@ -803,14 +870,6 @@ export interface SinkPlacement {
   cy: number;
   w: number;
   d: number;
-}
-
-/** Axis-aligned rectangle in cabinet-local coordinates. */
-export interface Rect {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
 }
 
 export interface SinkLayout {
@@ -875,29 +934,6 @@ export function sinkLayout(s: SinkPlacement): SinkLayout {
   const tap = { x: (main.x0 + main.x1) / 2, y: rim.y0 + 38 };
   const drains = bowls.map((b) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 + 20 }));
   return { rim, bowls, drainer, tap, drains };
-}
-
-/** Rectangle as a polygon with rounded corners (radius r). */
-export function roundRect(r: Rect, rad: number, n = 5): Vec[] {
-  const out: Vec[] = [];
-  const rr = Math.max(0, Math.min(rad, (r.x1 - r.x0) / 2, (r.y1 - r.y0) / 2));
-  const corners: [number, number, number][] = [
-    [r.x1 - rr, r.y0 + rr, -Math.PI / 2],
-    [r.x1 - rr, r.y1 - rr, 0],
-    [r.x0 + rr, r.y1 - rr, Math.PI / 2],
-    [r.x0 + rr, r.y0 + rr, Math.PI],
-  ];
-  for (const [cx, cy, a0] of corners) {
-    if (rr < 0.5) {
-      out.push({ x: cx, y: cy });
-      continue;
-    }
-    for (let i = 0; i <= n; i++) {
-      const a = a0 + ((Math.PI / 2) * i) / n;
-      out.push({ x: cx + rr * Math.cos(a), y: cy + rr * Math.sin(a) });
-    }
-  }
-  return out;
 }
 
 const SINK_DEPTH = 190;
@@ -1080,7 +1116,7 @@ export const frontExtra = (cab: Cabinet, k: KitchenSettings) => (isCabinetBox(ca
 
 /** The fronts' outer line(s) on the plan, local coordinates. */
 export function frontLines(cab: Cabinet, k: KitchenSettings): [Vec, Vec][] {
-  if (cab.kind === "slats") return [];
+  if (cab.kind === "slats" || isItem(cab)) return [];
   if (isAppliance(cab)) return [[{ x: 0, y: cab.depth }, { x: cab.width, y: cab.depth }]];
   return frontRuns(cab, k).map((r) => {
     const off = scale(r.n, k.frontThickness);
@@ -1134,7 +1170,7 @@ export function wallSnapStops(
 export interface CabinetTemplate {
   id: string;
   name: string;
-  group: "Dolne" | "Górne" | "Słupki" | "AGD" | "Lamele";
+  group: "Dolne" | "Górne" | "Słupki" | "AGD" | "Ekspresy" | "Salon" | "Wypoczynek" | "Lamele" | "Drapaki";
   make: (k: KitchenSettings) => Omit<Cabinet, "id" | "place" | "attach">;
 }
 
@@ -1210,6 +1246,18 @@ const hood = (name: string, width: number, style: HoodStyle, finish = "steel") =
   sections: [],
   worktop: false,
   appliance: { finish, hood: style },
+});
+const free = (name: string, width: number, depth: number, height: number, mount: FreeMount, elevation: number, sections: FrontSection[], finish = "oak", accent?: string) => () => ({
+  name,
+  kind: "free" as const,
+  width,
+  depth,
+  height,
+  elevation,
+  sections,
+  worktop: false,
+  frontMaterial: finish,
+  item: { style: mount, finish, accent },
 });
 const slats = (name: string, width: number, depth: number, opts: SlatOptions) => () => ({
   name,
@@ -1308,6 +1356,43 @@ export const CABINET_TEMPLATES: CabinetTemplate[] = [
   { id: "a-hood-90", name: "Okap kominowy 90", group: "AGD", make: hood("Okap kominowy 90", 900, "chimney", "black-matt") },
   { id: "a-hood-island", name: "Okap wyspowy", group: "AGD", make: hood("Okap wyspowy 90", 900, "island") },
   { id: "a-hood-slim", name: "Okap podszafkowy", group: "AGD", make: hood("Okap podszafkowy 60", 600, "slim") },
+  {
+    id: "f-tv-hang",
+    name: "RTV wisząca",
+    group: "Salon",
+    make: free("Szafka RTV wisząca 180", 1800, 400, 380, "hang", 300, [{ type: "flap", columns: 3, shelves: 0 }], "white-matt"),
+  },
+  {
+    id: "f-tv-legs",
+    name: "RTV na nóżkach",
+    group: "Salon",
+    make: free("Szafka RTV 160", 1600, 420, 480, "legs", 160, [{ type: "door", columns: 4, shelves: 1 }], "oak", "black-metal"),
+  },
+  {
+    id: "f-tv-niche",
+    name: "RTV z szufladami i wnęką",
+    group: "Salon",
+    make: free("Szafka RTV z wnęką 200", 2000, 420, 520, "plinth", 60, [{ type: "drawer", columns: 3, height: 230 }, { type: "open", columns: 3 }], "walnut"),
+  },
+  {
+    id: "f-vitrine",
+    name: "Witryna",
+    group: "Salon",
+    make: free("Witryna 80", 800, 400, 1850, "legs", 120, [{ type: "drawer", columns: 2, height: 220 }, { type: "door", doors: 2, glass: true, shelves: 3 }], "oak-white", "brass"),
+  },
+  {
+    id: "f-vitrine-narrow",
+    name: "Witryna wąska",
+    group: "Salon",
+    make: free("Witryna wąska 50", 500, 380, 1900, "plinth", 60, [{ type: "door", doors: 1, hinge: "right", glass: true, shelves: 4 }], "black-matt"),
+  },
+  {
+    id: "f-vitrine-low",
+    name: "Komoda z witryną",
+    group: "Salon",
+    make: free("Komoda z witryną 150", 1500, 420, 800, "legs", 120, [{ type: "door", columns: 3, glass: true, shelves: 1 }], "walnut", "black-metal"),
+  },
+  ...ITEM_TEMPLATES,
   { id: "s-screen", name: "Ścianka z lamel", group: "Lamele", make: slats("Ścianka z lamel", 1200, 40, { width: 40, gap: 30, finish: "oak" }) },
   { id: "s-screen-rails", name: "Ścianka z ramą", group: "Lamele", make: slats("Ścianka z lamel w ramie", 1200, 60, { width: 30, gap: 40, finish: "walnut", rails: true }) },
   { id: "s-panel", name: "Lamele ścienne", group: "Lamele", make: slats("Panel lamelowy", 1200, 22, { width: 30, gap: 15, finish: "oak", backing: "black-matt" }) },

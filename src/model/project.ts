@@ -1,6 +1,6 @@
 // Project document: what gets saved to a file / local storage.
 import { emptySketch, type Sketch } from "../sketch/types";
-import { DEFAULT_KITCHEN, emptyFurniture, type Cabinet, type FreezerLayout, type Furniture, type HobType, type HoodStyle, type KitchenSettings } from "./cabinets";
+import { DEFAULT_KITCHEN, emptyFurniture, ITEM_STYLES, type Cabinet, type FreezerLayout, type Furniture, type HobType, type HoodStyle, type KitchenSettings } from "./cabinets";
 import { isMaterial, type MaterialSlot } from "./materials";
 
 export interface RoomSettings {
@@ -77,7 +77,7 @@ export function parseProject(text: string): Project {
   };
 }
 
-const KINDS = ["base", "wall", "tall", "fridge", "cooker", "hood", "slats"];
+const KINDS = ["base", "wall", "tall", "free", "fridge", "cooker", "hood", "slats", "sofa", "table", "cattree", "coffee"];
 const HOODS = ["chimney", "island", "slim"];
 const HOBS = ["induction", "ceramic", "gas"];
 const SINKS = ["single", "drainer", "oneHalf", "double"];
@@ -127,6 +127,23 @@ function parseFurniture(data: unknown): Furniture {
     if (cc.sinkWidth !== undefined && !isNum(cc.sinkWidth)) delete cc.sinkWidth;
     if (cc.sinkFinish !== undefined && !isMaterial(cc.sinkFinish)) delete cc.sinkFinish;
     if (cc.sinkSide !== undefined && cc.sinkSide !== "left" && cc.sinkSide !== "right") delete cc.sinkSide;
+    cc.sections = cc.sections.map((sec) => {
+      const out = { ...sec };
+      if (out.columns !== undefined && !(isNum(out.columns) && out.columns >= 1 && out.columns <= 8)) delete out.columns;
+      if (out.glass !== undefined && out.glass !== true) delete out.glass;
+      return out;
+    });
+    if (cc.kind in ITEM_STYLES) {
+      const styles = ITEM_STYLES[cc.kind as keyof typeof ITEM_STYLES];
+      const it: Record<string, unknown> = isObj(cc.item) ? cc.item : {};
+      cc.item = {
+        style: typeof it.style === "string" && it.style in styles ? it.style : Object.keys(styles)[0],
+        finish: isMaterial(it.finish) ? it.finish : "oak",
+        accent: isMaterial(it.accent) ? it.accent : undefined,
+      };
+    } else delete cc.item;
+    if (cc.width2 !== undefined && !isNum(cc.width2)) delete cc.width2;
+    if (cc.corner !== undefined && cc.corner !== "left" && cc.corner !== "right") delete cc.corner;
     if (cc.kind === "slats") {
       const sl: Record<string, unknown> = isObj(cc.slats) ? cc.slats : {};
       cc.slats = {

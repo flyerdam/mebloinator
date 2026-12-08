@@ -27,6 +27,7 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 | 5 | Materiały i tekstury (fronty, blat, korpusy, cokół, uchwyty), szafki narożne L i skośne | ✅ |
 | 5b | Zakładki Pomieszczenie / Meble, macierz wiązań z podpowiedziami, płyty grzewcze, zlewozmywaki, AGD wolnostojące (lodówki, kuchenki), własne kolory, więcej dekorów drewna | ✅ |
 | 5c | Szafki pod zmywarkę 45 i 60 cm, okapy (kominowy, wyspowy, podszafkowy), ścianki i panele z lamel, zwijane grupy w bibliotece | ✅ |
+| 5d | Salon: szafki RTV i witryny (wolnostojące, nóżki / cokół / wiszące, fronty obok siebie, szkło), kanapy i narożniki, fotel, stoliki kawowe, drapaki dla kota (w tym ekstremalny do sufitu), ekspresy do kawy; lamele obracane w poprzek ściany | ✅ |
 | 6 | Inne meble (szafy, regały, komody, stoły, krzesła, łóżka) i biblioteka szablonów (zapisywanie własnych szafek / zestawów) | ⏳ następny |
 | 7 | Widok ściany (rozwinięcie / elewacja), lista formatek do cięcia, eksport (PDF, CSV, obraz) | ⏳ |
 
@@ -38,7 +39,11 @@ Aplikacja: https://flyerdam.github.io/mebloinator/
 - **Blat:** płyta grzewcza (indukcyjna, ceramiczna, gazowa; 30–90 cm), zlewozmywak (1 komora, z ociekaczem, 1,5, 2 komory; stal / granit) z baterią i wycięciem w blacie.
 - **Zmywarka do zabudowy:** szafki 45 cm (urządzenie 448 mm) i 60 cm (598 mm), wnęka 815–875 mm pod blatem, min. 550 mm głębokości – bez korpusu, z frontem w dekorze kuchni; ostrzeżenia, gdy wymiary nie pasują.
 - **Okapy:** kominowy (komin przy ścianie), wyspowy (komin na środku), podszafkowy (z wysuwem); domyślnie 65 cm nad blatem, przycisk „komin do sufitu”.
-- **Lamele:** ścianka działowa z lamel (wolnostojąca), z ramą, panel ścienny z płytą z tyłu; szerokość lameli, odstęp (wyrównywany, żeby po obu stronach była lamela), dekor.
+- **Lamele:** ścianka działowa z lamel (wolnostojąca), z ramą, panel ścienny z płytą z tyłu; szerokość lameli, odstęp (wyrównywany, żeby po obu stronach była lamela), dekor. Ustawiona w poprzek ściany zachowuje kierunek i dosuwa się końcem do lica ściany (R obraca też ściankę przyklejoną do ściany).
+- **Salon:** szafki wolnostojące (RTV wisząca, na nóżkach, z wnęką; witryny wysoka, wąska, komoda z witryną) – na nóżkach / cokole / wiszące, korpus w jednym dekorze, sekcje z kilkoma frontami obok siebie (z przegrodami), drzwi i klapy ze szkłem w ramce.
+- **Wypoczynek:** sofy (nowoczesna, klasyczna), narożniki L (róg po lewej / prawej, długość obu ramion), fotel; stoliki kawowe (prostokątny z półką, okrągły na kolumnie, zestaw dwóch); tkaniny, welury, bouclé, skóra.
+- **Drapaki:** mały, wieża z domkiem, ekstremalny od podłogi do sufitu (słupki z sizalu, półki, domki, hamaki, kładka, legowiska, zabawki); układ dopasowuje się do wymiarów.
+- **Ekspresy do kawy:** automatyczny, kolbowy (1 lub 2 grupy – kawiarniany), kapsułkowy, przelewowy z dzbankiem; stoją na blacie.
 - **AGD wolnostojące:** lodówki (zamrażarka dół / góra / brak / side by side, zawiasy) i kuchenki (gaz / indukcja / ceramika, wysokość równo z blatem), wykończenie z katalogu lub dowolny kolor.
 - **Materiały:** ~30 dekorów (kolory, 14 gatunków drewna, marmury, granit, konglomerat, beton, metale), proceduralne tekstury w skali 1:1, kierunek słojów; własny kolor z palety (mat / połysk); front indywidualny dla szafki; fronty bezuchwytowe.
 

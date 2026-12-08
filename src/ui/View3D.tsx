@@ -10,7 +10,7 @@ import { useRoomGeometry } from "../model/useRoomGeometry";
 import type { OpeningGeometry } from "../model/walls";
 import { add, scale } from "../sketch/geometry";
 import { cabinetParts, cabinetPose, cabinetTop, footprint, toPlan, type Cabinet, type KitchenSettings, type Part, type Pose } from "../model/cabinets";
-import { applianceMaterial, markMaterial, material3d, physicalUVs } from "./materials3d";
+import { applianceMaterial, clearGlassMaterial, markMaterial, material3d, physicalUVs } from "./materials3d";
 import { EMPTY_SELECTION } from "../sketch/actions";
 
 // Plan coordinates are millimetres with Y up on paper. In 3D we use metres with Y up in space:
@@ -101,12 +101,15 @@ function partMaterial(part: Part, c: Cabinet, k: KitchenSettings, highlight: boo
   const m = k.materials;
   const { role, finish } = part;
   if (finish === "glass") return applianceMaterial(highlight);
+  if (finish === "clear") return clearGlassMaterial();
   if (finish === "mark") return markMaterial();
   if (finish === "iron") return material3d("black-metal");
   if (finish) return material3d(finish, role === "front" ? "v" : "h", highlight && role !== "handle");
   switch (role) {
     case "front":
       return material3d(c.frontMaterial ?? m.front, "v", highlight);
+    case "item":
+      return material3d(c.item?.finish ?? m.front, "h", highlight);
     case "worktop":
       return material3d(m.worktop, "h", highlight);
     case "plinth":
@@ -178,7 +181,7 @@ function Cabinet3D({ c, pose, k, selected }: { c: Cabinet; pose: Pose; k: Kitche
       }}
     >
       {meshes.map(({ part, geo, position, rotation }, i) => (
-        <mesh key={i} geometry={geo} position={position} rotation={[0, 0, rotation]} material={partMaterial(part, c, k, selected)} castShadow receiveShadow>
+        <mesh key={i} geometry={geo} position={position} rotation={[0, 0, rotation]} material={partMaterial(part, c, k, selected)} castShadow={part.finish !== "clear"} receiveShadow>
           {(part.role === "front" || part.role === "worktop") && <Edges threshold={20} color={selected ? "#d97706" : "#8f877c"} lineWidth={0.6} />}
         </mesh>
       ))}
